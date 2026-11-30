@@ -10,13 +10,13 @@
         <version>1.4-SNAPSHOT</version>
     </parent>
 
-    <artifactId>tests-maven-junit-platform-jupiter-boot41</artifactId>
+    <artifactId>tests-maven-junit-platform-jupiter-boot42</artifactId>
 
-    <description>Tests project with tests launched via Maven junit-platform jupiter 6 with spring-boot 4.1
-        and Spring Framework 7.0</description>
+    <description>Tests project with tests launched via Maven junit-platform jupiter 6 with spring-boot 4.2
+        and Spring Framework 7.1</description>
 
     <properties>
-        <spring-boot.version>4.2.0-M1</spring-boot.version>
+        <spring-boot.version>4.2.0</spring-boot.version>
         <maven.install.skip>true</maven.install.skip>
         <!-- Surefire 3.6.0 with runOrder overrides the junit.jupiter.testclass.order.default of
         junit-platform.properties (fixed by https://github.com/apache/maven-surefire/pull/3530), see

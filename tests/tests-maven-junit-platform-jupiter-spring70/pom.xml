@@ -10,14 +10,14 @@
         <version>1.4-SNAPSHOT</version>
     </parent>
 
-    <artifactId>tests-maven-junit-platform-jupiter-spring7</artifactId>
+    <artifactId>tests-maven-junit-platform-jupiter-spring70</artifactId>
 
     <description>Tests project with tests launched via Maven junit-platform jupiter on bare spring 7</description>
 
     <properties>
         <maven.install.skip>true</maven.install.skip>
 
-        <spring-framework.version>7.0.8</spring-framework.version>
+        <spring-framework.version>7.0.11</spring-framework.version>
         <logback.version>1.6.7</logback.version>
         <junit-platform.version>6.0.3</junit-platform.version>
         <junit-jupiter.version>6.0.3</junit-jupiter.version>

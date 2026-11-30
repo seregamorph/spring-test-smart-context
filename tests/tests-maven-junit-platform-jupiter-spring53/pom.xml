@@ -10,7 +10,7 @@
         <version>1.4-SNAPSHOT</version>
     </parent>
 
-    <artifactId>tests-maven-junit-platform-jupiter-spring5</artifactId>
+    <artifactId>tests-maven-junit-platform-jupiter-spring53</artifactId>
 
     <description>Tests project with tests launched via Maven junit-platform jupiter on bare spring 5.3</description>
 

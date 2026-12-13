@@ -53,6 +53,27 @@ public abstract class SmartDirtiesTestsSupport {
     @Nullable
     private static String classOrdererMisconfiguration;
 
+    /**
+     * The last sorted suite per engine, reused when the same suite is discovered again before its state is replaced
+     */
+    private static final Map<String, LastSort> engineLastSortMap = new LinkedHashMap<>();
+
+    private static final class LastSort {
+        private final Object discoveryKey;
+        private final TestSortResult testSortResult;
+        private final Map<Class<?>, ClassGroupState> classOrderStateMap;
+
+        private LastSort(
+            Object discoveryKey,
+            TestSortResult testSortResult,
+            Map<Class<?>, ClassGroupState> classOrderStateMap
+        ) {
+            this.discoveryKey = discoveryKey;
+            this.testSortResult = testSortResult;
+            this.classOrderStateMap = classOrderStateMap;
+        }
+    }
+
     static class ClassGroupState {
         private final Set<Class<?>> completedItClasses = Collections.synchronizedSet(new LinkedHashSet<>());
 
@@ -235,6 +256,39 @@ public abstract class SmartDirtiesTestsSupport {
             SmartDirtiesTestsSupport.engineClassOrderStateMap = new LinkedHashMap<>();
         }
         SmartDirtiesTestsSupport.engineClassOrderStateMap.put(engine, classOrderStateMap);
+    }
+
+    /**
+     * Same as {@link #setTestClassesLists(String, TestSortResult)}, also remembers the sort result for
+     * {@link #getRepeatedSortResult(String, Object)}.
+     */
+    protected static synchronized void setTestClassesLists(
+        String engine,
+        TestSortResult testSortResult,
+        Object discoveryKey
+    ) {
+        // Always rebuild the state, so the completion of a previous execution is not carried over
+        setTestClassesLists(engine, testSortResult);
+        engineLastSortMap.put(engine, new LastSort(discoveryKey, testSortResult, getTestClasses(engine)));
+    }
+
+    /**
+     * Returns the result of the previous sort of the same suite, if its state is still current. Some launchers
+     * discover the same suite repeatedly, e.g. Maven Surefire/Failsafe 3.6+ discovers all classes once to find
+     * the test classes and once again to execute them. Each discovery calls the class orderer.
+     *
+     * @param discoveryKey identifies everything the sort result depends on, must implement equals
+     */
+    @Nullable
+    protected static synchronized TestSortResult getRepeatedSortResult(String engine, Object discoveryKey) {
+        LastSort lastSort = engineLastSortMap.get(engine);
+        // The state map is replaced on regrouping or reset, then the previous sort is not trusted anymore
+        if (lastSort != null && lastSort.discoveryKey.equals(discoveryKey)
+            && lastSort.classOrderStateMap == getTestClasses(engine)) {
+            log.debug("Reusing the sort result of repeated discovery: {}", lastSort.testSortResult);
+            return lastSort.testSortResult;
+        }
+        return null;
     }
 
     protected static IntegrationTestFilter excluding(IntegrationTestFilter filter, Set<Class<?>> excluded) {

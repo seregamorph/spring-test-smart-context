@@ -123,13 +123,14 @@ public class SmartDirtiesTestsSorter {
                     mergedContextConfiguration = BootstrapUtilsHelper.resolveTestContextBootstrapper(itClass)
                         .buildMergedContextConfiguration();
                 } catch (RuntimeException e) {
-                    if (regroup) {
-                        // A still-disabled class may have an invalid configuration. Recover the remaining groups.
-                        logger.warn("Failed to rebuild MergedContextConfiguration for {}", itClass, e);
-                        nonItClasses.add(itClass);
-                        continue;
-                    }
-                    throw new IllegalStateException("Failed to build MergedContextConfiguration for " + itClass, e);
+                    // Don't fail the discovery of the whole suite. The class may be disabled by a condition
+                    // evaluated only at execution (e.g. @Testcontainers(disabledWithoutDocker = true) while
+                    // @ServiceConnection requires Docker to build the configuration). Otherwise, Spring fails
+                    // the same way when executing the class, and the failure is reported for this class only.
+                    logger.warn("Failed to {}build MergedContextConfiguration for {}, "
+                        + "it will not be grouped by Spring context", regroup ? "re" : "", itClass, e);
+                    nonItClasses.add(itClass);
+                    continue;
                 }
                 // Sequentially each unique mergedContextConfiguration will have own order
                 // via orderCounter. initial order values all have a gap to allow for moving
@@ -166,6 +167,8 @@ public class SmartDirtiesTestsSorter {
             }
             itClassToNestedClasses.put(itClass, nestedClasses);
         }
+        // classes with failed MergedContextConfiguration are moved to nonItClasses
+        itClasses.removeAll(nonItClasses);
 
         // Container classes never receive Spring callbacks themselves, so they are registered as non-IT classes
         // (without own context group)

@@ -30,7 +30,7 @@ final class EagerPlatformConditions {
         DisabledOnJre.class, EnabledOnJre.class,
         DisabledForJreRange.class, EnabledForJreRange.class);
 
-    private static final ClassValue<Boolean> HAS_CONDITION = new ClassValue<Boolean>() {
+    private static final ClassValue<Boolean> hasCondition = new ClassValue<Boolean>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
             if (type == Disabled.class || CONDITIONS.contains(type)
@@ -47,11 +47,12 @@ final class EagerPlatformConditions {
     };
 
     private static boolean mayHaveCondition(Class<?> testClass) {
+        // Jupiter also searches implemented interfaces for conditions that getAnnotations() misses.
         if (testClass.getInterfaces().length != 0) {
             return true;
         }
         for (Annotation annotation : testClass.getAnnotations()) {
-            if (HAS_CONDITION.get(annotation.annotationType())) {
+            if (hasCondition.get(annotation.annotationType())) {
                 return true;
             }
         }
@@ -95,6 +96,8 @@ final class EagerPlatformConditions {
             }
             Class<? extends ExecutionCondition> conditionType = extensions.value()[0]
                 .asSubclass(ExecutionCondition.class);
+            // Jupiter has not created the class extension context during ordering. The proxy supplies
+            // getElement() for JRE conditions and defers evaluation if they need more context.
             ExtensionContext context = (ExtensionContext) Proxy.newProxyInstance(
                 ExtensionContext.class.getClassLoader(), new Class<?>[] {ExtensionContext.class},
                 (proxy, method, arguments) -> {

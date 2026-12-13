@@ -6,6 +6,8 @@ import com.github.seregamorph.testsmartcontext.SmartDirtiesTestsSorter;
 import com.github.seregamorph.testsmartcontext.SmartDirtiesTestsSupport;
 import com.github.seregamorph.testsmartcontext.TestClassExtractor;
 import com.github.seregamorph.testsmartcontext.TestSortResult;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -80,6 +82,7 @@ public class SmartDirtiesClassOrderer extends SmartDirtiesTestsSupport implement
         }
 
         TestSortResult testClassesLists;
+        List<Object> discoveryKey = null;
         try {
             // Only our bundled orderer participates in the listener's recovery protocol.
             boolean canExclude = getClass() == SmartDirtiesClassOrderer.class
@@ -91,15 +94,24 @@ public class SmartDirtiesClassOrderer extends SmartDirtiesTestsSupport implement
             if (uniqueClasses.size() == 1 && excludedClasses.isEmpty() && !hasNestedTestClasses(firstClass)) {
                 testClassesLists = TestSortResult.singletonList(firstClass);
             } else {
+                // Maven Surefire/Failsafe 3.6+ discovers the same suite twice (to scan and to execute), don't
+                // resolve the Spring configurations and print the suite again.
+                discoveryKey = Arrays.asList(getClass(), new ArrayList<>(uniqueClasses), excludedClasses);
+                TestSortResult repeatedSortResult = getRepeatedSortResult(ENGINE_JUNIT_JUPITER, discoveryKey);
                 // Disabled singletons also need non-IT state to avoid Spring metadata during skip cleanup.
-                testClassesLists = SmartDirtiesTestsSorter.getInstance().sort(classDescriptors,
-                    TestClassExtractor.ofClass(ClassDescriptor::getTestClass),
-                    excluding(JupiterIntegrationTestFilter.getInstance(), excludedClasses));
+                testClassesLists = repeatedSortResult != null ? repeatedSortResult
+                    : SmartDirtiesTestsSorter.getInstance().sort(classDescriptors,
+                        TestClassExtractor.ofClass(ClassDescriptor::getTestClass),
+                        excluding(JupiterIntegrationTestFilter.getInstance(), excludedClasses));
             }
         } catch (Throwable e) {
             SmartDirtiesTestsSupport.setFailureCause(e);
             throw e;
         }
-        SmartDirtiesTestsSupport.setTestClassesLists(ENGINE_JUNIT_JUPITER, testClassesLists);
+        if (discoveryKey == null) {
+            SmartDirtiesTestsSupport.setTestClassesLists(ENGINE_JUNIT_JUPITER, testClassesLists);
+        } else {
+            SmartDirtiesTestsSupport.setTestClassesLists(ENGINE_JUNIT_JUPITER, testClassesLists, discoveryKey);
+        }
     }
 }

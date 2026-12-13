@@ -16,6 +16,8 @@
 
     <properties>
         <spring-boot.version>2.4.2</spring-boot.version>
+        <!-- surefire-testng provider is not published since 3.6.0 -->
+        <maven-surefire.version>3.5.6</maven-surefire.version>
         <maven.install.skip>true</maven.install.skip>
     </properties>
 

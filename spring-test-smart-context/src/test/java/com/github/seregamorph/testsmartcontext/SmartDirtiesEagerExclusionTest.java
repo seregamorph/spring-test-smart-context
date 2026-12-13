@@ -199,11 +199,54 @@ class SmartDirtiesEagerExclusionTest {
     @Test
     public void anyExplicitDeactivationConfigurationConservativelyUsesOriginalGrouping() {
         for (String pattern : new String[] {"example.UnrelatedCondition", "", " "}) {
+            // don't reuse the sort result of the previous iteration
+            SmartDirtiesTestsSupport.setEngineClassOrderStateMap(null);
             bootstrapped.clear();
             launcher.discover(request(ActiveA.class, DisabledClass.class)
                 .configurationParameter(DEACTIVATE, pattern).build());
             assertEquals(setOf(ActiveA.class, DisabledClass.class), bootstrapped, pattern);
         }
+    }
+
+    @Test
+    public void repeatedDiscoveryOfTheSameSuiteReusesTheSortResult() {
+        // Maven Surefire/Failsafe 3.6+ discovers the suite to scan the test classes, then again to execute them
+        discover(ActiveA.class, ActiveB.class, DisabledClass.class);
+        assertEquals(setOf(ActiveA.class, ActiveB.class), bootstrapped);
+        bootstrapped.clear();
+
+        TestPlan plan = discover(ActiveA.class, ActiveB.class, DisabledClass.class);
+        assertTrue(bootstrapped.isEmpty());
+        run(plan, 2, 1);
+        assertClosedContexts(1);
+    }
+
+    @Test
+    public void discoveryOfAnotherSuiteSortsAgain() {
+        discover(ActiveA.class, ActiveB.class);
+        bootstrapped.clear();
+
+        discover(ActiveA.class, ActiveB.class, DisabledOwn.class);
+        assertEquals(setOf(ActiveA.class, ActiveB.class), bootstrapped);
+        bootstrapped.clear();
+
+        // excluded classes are a part of the discovery key
+        TestPlan plan = launcher.discover(request(ActiveA.class, ActiveB.class, DisabledOwn.class)
+            .configurationParameter(DEACTIVATE, "*").build());
+        assertEquals(setOf(ActiveA.class, ActiveB.class, DisabledOwn.class), bootstrapped);
+        run(plan, 3, 0);
+        assertClosedContexts(2);
+    }
+
+    @Test
+    public void replacedStateIsNotReusedOnRepeatedDiscovery() {
+        discover(ActiveA.class, ActiveB.class);
+        SmartDirtiesTestsSupport.setEngineClassOrderStateMap(null);
+        bootstrapped.clear();
+
+        run(discover(ActiveA.class, ActiveB.class), 2, 0);
+        assertEquals(setOf(ActiveA.class, ActiveB.class), bootstrapped);
+        assertClosedContexts(1);
     }
 
     @Test

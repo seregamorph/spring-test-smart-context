@@ -6,9 +6,11 @@ import com.github.seregamorph.testsmartcontext.SmartDirtiesTestsSorter;
 import com.github.seregamorph.testsmartcontext.SmartDirtiesTestsSupport;
 import com.github.seregamorph.testsmartcontext.TestClassExtractor;
 import com.github.seregamorph.testsmartcontext.TestSortResult;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.ClassDescriptor;
 import org.junit.jupiter.api.ClassOrderer;
 import org.junit.jupiter.api.ClassOrdererContext;
@@ -72,27 +74,28 @@ public class SmartDirtiesClassOrderer extends SmartDirtiesTestsSupport implement
             return;
         }
 
-        if (uniqueClasses.size() == 1) {
-            // This filter is executed several times during discover and execute phases and
-            // it's not possible to distinguish them here. Sometimes per single test is sent as argument,
-            // sometimes - the whole suite. If it's a suite more than 1, we can save it and never update.
-            // If it's 1 - we should also distinguish single test execution.
-            if (SmartDirtiesTestsSupport.classOrderStateMapSize(ENGINE_JUNIT_JUPITER) > 1) {
-                return;
-            }
-            Class<?> testClass = uniqueClasses.iterator().next();
-            if (!hasNestedTestClasses(testClass)) {
-                SmartDirtiesTestsSupport.setTestClassesLists(ENGINE_JUNIT_JUPITER,
-                    TestSortResult.singletonList(testClass));
-                return;
-            }
+        // Repeated per-class discovery must not overwrite a previously discovered multi-class suite.
+        if (uniqueClasses.size() == 1 && SmartDirtiesTestsSupport.classOrderStateMapSize(ENGINE_JUNIT_JUPITER) > 1) {
+            return;
         }
 
-        SmartDirtiesTestsSorter sorter = SmartDirtiesTestsSorter.getInstance();
         TestSortResult testClassesLists;
         try {
-            testClassesLists = sorter.sort(classDescriptors, TestClassExtractor.ofClass(ClassDescriptor::getTestClass),
-                JupiterIntegrationTestFilter.getInstance());
+            // Only our bundled orderer participates in the listener's recovery protocol.
+            boolean canExclude = getClass() == SmartDirtiesClassOrderer.class
+                && !context.getConfigurationParameter(CONDITIONS_DEACTIVATE).isPresent();
+            Set<Class<?>> excludedClasses = canExclude
+                ? uniqueClasses.stream().filter(EagerPlatformConditions::isDisabled).collect(Collectors.toSet())
+                : Collections.emptySet();
+            Class<?> firstClass = uniqueClasses.iterator().next();
+            if (uniqueClasses.size() == 1 && excludedClasses.isEmpty() && !hasNestedTestClasses(firstClass)) {
+                testClassesLists = TestSortResult.singletonList(firstClass);
+            } else {
+                // Disabled singletons also need non-IT state to avoid Spring metadata during skip cleanup.
+                testClassesLists = SmartDirtiesTestsSorter.getInstance().sort(classDescriptors,
+                    TestClassExtractor.ofClass(ClassDescriptor::getTestClass),
+                    excluding(JupiterIntegrationTestFilter.getInstance(), excludedClasses));
+            }
         } catch (Throwable e) {
             SmartDirtiesTestsSupport.setFailureCause(e);
             throw e;

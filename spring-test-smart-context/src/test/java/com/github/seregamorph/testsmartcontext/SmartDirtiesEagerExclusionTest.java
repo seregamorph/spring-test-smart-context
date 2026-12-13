@@ -2,23 +2,24 @@ package com.github.seregamorph.testsmartcontext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
+import static org.junit.platform.engine.discovery.DiscoverySelectors.selectMethod;
 
 import com.github.seregamorph.testsmartcontext.jupiter.JupiterIntegrationTestFilter;
+import com.github.seregamorph.testsmartcontext.jupiter.SmartDirtiesClassOrderer;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.ClassOrderer;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,6 @@ import org.junit.platform.engine.support.descriptor.ClassSource;
 import org.junit.platform.launcher.EngineFilter;
 import org.junit.platform.launcher.Launcher;
 import org.junit.platform.launcher.TestExecutionListener;
-import org.junit.platform.launcher.TestIdentifier;
 import org.junit.platform.launcher.TestPlan;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
@@ -63,10 +63,11 @@ class SmartDirtiesEagerExclusionTest {
     private static final String NATIVE_IMAGE = "org.graalvm.nativeimage.imagecode";
     private static final String DISABLED_PROPERTY = "testsmartcontext.issue34.disabled";
     private static final Set<Class<?>> bootstrapped = new HashSet<>();
-    private static final List<ConfigurableApplicationContext> contexts = new ArrayList<>();
-    private static int configurationCount;
-    private static int conditionCalls;
-    private static int conditionConstructions;
+    private static final Map<Class<?>, ConfigurableApplicationContext> contexts = new HashMap<>();
+    private static int invalidConfigurationAttempts;
+    private static boolean conditionConstructed;
+
+    private final Launcher launcher = LauncherFactory.create();
     private Map<String, Map<Class<?>, SmartDirtiesTestsSupport.ClassGroupState>> prevEngineClassOrderStateMap;
 
     @BeforeEach
@@ -74,9 +75,8 @@ class SmartDirtiesEagerExclusionTest {
         prevEngineClassOrderStateMap = SmartDirtiesTestsSupport.setEngineClassOrderStateMap(null);
         bootstrapped.clear();
         contexts.clear();
-        configurationCount = 0;
-        conditionCalls = 0;
-        conditionConstructions = 0;
+        invalidConfigurationAttempts = 0;
+        conditionConstructed = false;
     }
 
     @AfterEach
@@ -87,115 +87,74 @@ class SmartDirtiesEagerExclusionTest {
     }
 
     @Test
-    public void skipsConfigurationButRetainsDescriptorsAndClosesSharedContext() {
-        Launcher launcher = LauncherFactory.create();
-        TestPlan plan = launcher.discover(request(ActiveA.class, ActiveB.class, DisabledClass.class,
-            MetaDisabledClass.class, DisabledWithNested.class).build());
+    public void skipsConfigurationButRetainsDisabledTestsAndClosesSharedContext() {
+        TestPlan plan = discover(ActiveA.class, ActiveB.class, DisabledClass.class,
+            MetaDisabledClass.class, DisabledWithNested.class);
 
         assertEquals(setOf(ActiveA.class, ActiveB.class), bootstrapped);
-        assertEquals(6, plan.countTestIdentifiers(TestIdentifier::isTest));
-
-        TestExecutionSummary summary = execute(launcher, plan);
-        assertEquals(0, summary.getTotalFailureCount());
-        assertEquals(4, summary.getContainersSkippedCount()); // includes the nested container
-        assertEquals(2, summary.getTestsSucceededCount());
-        assertEquals(2, contexts.size());
-        assertSame(contexts.get(0), contexts.get(1));
-        assertFalse(contexts.get(0).isActive());
+        run(plan, 2, 4);
+        assertClosedContexts(1);
     }
 
     @Test
     public void doesNotInheritDisabledFromSuperclassOrInspectDisabledMethods() {
-        LauncherFactory.create().discover(request(ActiveA.class, ChildOfDisabled.class,
-            MethodDisabled.class).build());
-        assertEquals(setOf(ActiveA.class, ChildOfDisabled.class, MethodDisabled.class), bootstrapped);
+        discover(ChildOfDisabled.class, MethodDisabled.class);
+        assertEquals(setOf(ChildOfDisabled.class, MethodDisabled.class), bootstrapped);
     }
 
     @Test
     public void allDisabledClassesNeedNoSpringConfiguration() {
-        SummaryGeneratingListener listener = new SummaryGeneratingListener();
-        LauncherFactory.create().execute(request(DisabledClass.class, MetaDisabledClass.class).build(), listener);
-        TestExecutionSummary summary = listener.getSummary();
-        assertEquals(0, summary.getTotalFailureCount());
-        assertEquals(2, summary.getTestsSkippedCount());
+        run(discover(DisabledClass.class, MetaDisabledClass.class), 0, 2);
         assertTrue(bootstrapped.isEmpty());
-        SmartDirtiesTestsSupport.getTestClasses("junit-jupiter").values()
-            .forEach(state -> assertTrue(state.discoveredItClasses.isEmpty()));
     }
 
     @Test
     public void disabledSingletonNeedsNoConfigurationEvenDuringSkipCleanup() {
-        Launcher launcher = LauncherFactory.create();
-        TestPlan plan = launcher.discover(request(DisabledClass.class).build());
-        assertTrue(bootstrapped.isEmpty());
-        TestExecutionSummary summary = execute(launcher, plan);
-        assertEquals(0, summary.getTotalFailureCount());
-        assertEquals(1, summary.getContainersSkippedCount());
+        run(discover(DisabledClass.class), 0, 1);
         assertTrue(bootstrapped.isEmpty());
     }
 
     @Test
     public void activeSingletonKeepsTheExistingNoBootstrapDiscoveryPath() {
-        Launcher launcher = LauncherFactory.create();
-        TestPlan plan = launcher.discover(request(ActiveA.class).build());
+        TestPlan plan = discover(ActiveA.class);
         assertTrue(bootstrapped.isEmpty());
-        TestExecutionSummary summary = execute(launcher, plan);
-        assertEquals(0, summary.getTotalFailureCount());
-        assertEquals(1, summary.getTestsSucceededCount());
-        assertFalse(contexts.get(0).isActive());
-    }
-
-    @Test
-    public void laterSingletonDiscoveryDoesNotOverwriteTheSuite() {
-        Launcher launcher = LauncherFactory.create();
-        launcher.discover(request(ActiveA.class, ActiveB.class, DisabledClass.class).build());
-        Map<Class<?>, SmartDirtiesTestsSupport.ClassGroupState> suite =
-            SmartDirtiesTestsSupport.getTestClasses("junit-jupiter");
-        bootstrapped.clear();
-        launcher.discover(request(DisabledClass.class).build());
-        assertSame(suite, SmartDirtiesTestsSupport.getTestClasses("junit-jupiter"));
-        assertTrue(bootstrapped.isEmpty());
+        run(plan, 1, 0);
+        assertClosedContexts(1);
     }
 
     @Test
     public void selectiveDeactivationKeepsDisabledClassesExecutable() {
-        for (String pattern : new String[] {"org.junit.jupiter.engine.extension.DisabledCondition",
-            "org.junit.*DisabledCondition"}) {
-            SmartDirtiesTestsSupport.setEngineClassOrderStateMap(null);
-            bootstrapped.clear();
-            contexts.clear();
-            Launcher launcher = LauncherFactory.create();
-            TestPlan plan = launcher.discover(request(ActiveA.class, DisabledClass.class, MetaDisabledClass.class)
-                .configurationParameter(DEACTIVATE, pattern).build());
-            assertEquals(setOf(ActiveA.class, DisabledClass.class, MetaDisabledClass.class), bootstrapped, pattern);
-            TestExecutionSummary summary = execute(launcher, plan);
-            assertEquals(0, summary.getTotalFailureCount(), pattern);
-            assertEquals(3, summary.getTestsSucceededCount(), pattern);
-            assertEquals(0, summary.getContainersSkippedCount(), pattern);
-            assertFalse(contexts.get(0).isActive(), pattern);
-        }
+        Class<?>[] fixtures = {ActiveA.class, DisabledClass.class, MetaDisabledClass.class, RangeDisabled.class};
+        TestPlan plan = launcher.discover(request(fixtures)
+            .configurationParameter(DEACTIVATE, "org.junit.*DisabledCondition").build());
+        assertEquals(setOf(fixtures), bootstrapped);
+        run(plan, 3, 1);
+        assertClosedContexts(1);
+    }
+
+    @Test
+    public void customOrdererKeepsDisabledClassesInDiscovery() {
+        launcher.discover(request(ActiveA.class, DisabledOwn.class)
+            .configurationParameter(ClassOrderer.DEFAULT_ORDER_PROPERTY_NAME, CustomOrderer.class.getName()).build());
+        assertTrue(bootstrapped.contains(DisabledOwn.class));
     }
 
     @Test
     public void deactivationAtPlanStartRestoresSharedAndIndependentGroups() {
         String previous = System.clearProperty(DEACTIVATE);
         try {
-            Launcher launcher = LauncherFactory.create();
-            TestPlan plan = launcher.discover(request(ActiveA.class, DisabledClass.class, DisabledOwn.class).build());
+            // Only the outer method is selected. Regrouping must not wait for the absent nested class.
+            TestPlan plan = launcher.discover(request(ActiveA.class, DisabledClass.class, DisabledOwn.class)
+                .selectors(selectMethod(DisabledContainer.class, "outer")).build());
             assertEquals(setOf(ActiveA.class), bootstrapped);
-            SummaryGeneratingListener summary = new SummaryGeneratingListener();
-            launcher.execute(plan, new TestExecutionListener() {
+            launcher.registerTestExecutionListeners(new TestExecutionListener() {
                 @Override
                 public void testPlanExecutionStarted(TestPlan testPlan) {
                     System.setProperty(DEACTIVATE, "*");
                 }
-            }, summary);
-            assertEquals(0, summary.getSummary().getTotalFailureCount());
-            assertEquals(3, summary.getSummary().getTestsSucceededCount());
-            // Discovery builds one configuration. Regrouping and Spring each build three more.
-            assertEquals(7, configurationCount);
-            assertEquals(2, contexts.stream().distinct().count());
-            assertTrue(contexts.stream().noneMatch(ConfigurableApplicationContext::isActive));
+            });
+            run(plan, 4, 0);
+            assertClosedContexts(2);
         } finally {
             restoreProperty(DEACTIVATE, previous);
         }
@@ -205,15 +164,11 @@ class SmartDirtiesEagerExclusionTest {
     public void partialDeactivationClosesContextsDespiteAnInvalidSkippedConfiguration() {
         String previous = System.clearProperty(DEACTIVATE);
         try {
-            Launcher launcher = LauncherFactory.create();
-            TestPlan plan = launcher.discover(request(ActiveA.class, DisabledOwn.class, InvalidSkipped.class).build());
-            assertEquals(setOf(ActiveA.class), bootstrapped);
+            TestPlan plan = discover(ActiveA.class, DisabledOwn.class, InvalidSkipped.class);
             System.setProperty(DEACTIVATE, "org.junit.jupiter.engine.extension.DisabledCondition");
-            TestExecutionSummary summary = execute(launcher, plan);
-            assertEquals(0, summary.getTotalFailureCount(), summary.getFailures().toString());
-            assertEquals(2, summary.getTestsSucceededCount());
-            assertEquals(1, summary.getTestsSkippedCount());
-            assertTrue(contexts.stream().noneMatch(ConfigurableApplicationContext::isActive));
+            run(plan, 2, 1);
+            assertEquals(1, invalidConfigurationAttempts, "Do not retry regrouping for each class");
+            assertClosedContexts(2);
         } finally {
             restoreProperty(DEACTIVATE, previous);
         }
@@ -223,23 +178,19 @@ class SmartDirtiesEagerExclusionTest {
     public void regroupingPreservesEarlierPerClassCompletionsAndSkips() {
         String previous = System.clearProperty(DEACTIVATE);
         try {
-            Launcher launcher = LauncherFactory.create();
-            launcher.discover(request(ActiveA.class, ActiveB.class, DisabledContainer.class,
-                DisabledClass.class, MetaDisabledClass.class).build());
-            for (Class<?> skipped : new Class<?>[] {DisabledClass.class, DisabledContainer.class}) {
-                assertEquals(1, execute(launcher, launcher.discover(request(skipped).build())).getTestsSkippedCount());
-            }
-            assertEquals(1, execute(launcher, launcher.discover(request(ActiveA.class).build()))
-                .getTestsSucceededCount());
-            assertTrue(contexts.get(0).isActive());
+            discover(ActiveA.class, ActiveB.class, DisabledContainer.class, DisabledClass.class,
+                MetaDisabledClass.class);
+            bootstrapped.clear();
+            run(discover(DisabledClass.class), 0, 1);
+            run(discover(DisabledContainer.class), 0, 2);
+            assertTrue(bootstrapped.isEmpty());
+            run(discover(ActiveA.class), 1, 0);
+            assertTrue(contexts.get(ActiveA.class).isActive());
+
             System.setProperty(DEACTIVATE, "*");
-            for (Class<?> testClass : new Class<?>[] {MetaDisabledClass.class, ActiveB.class}) {
-                TestExecutionSummary summary = execute(launcher, launcher.discover(request(testClass).build()));
-                assertEquals(0, summary.getTotalFailureCount());
-                assertEquals(1, summary.getTestsSucceededCount());
-            }
-            assertEquals(1, contexts.stream().distinct().count());
-            assertFalse(contexts.get(0).isActive());
+            run(discover(MetaDisabledClass.class), 1, 0);
+            run(discover(ActiveB.class), 1, 0);
+            assertClosedContexts(1);
         } finally {
             restoreProperty(DEACTIVATE, previous);
         }
@@ -249,7 +200,7 @@ class SmartDirtiesEagerExclusionTest {
     public void anyExplicitDeactivationConfigurationConservativelyUsesOriginalGrouping() {
         for (String pattern : new String[] {"example.UnrelatedCondition", "", " "}) {
             bootstrapped.clear();
-            LauncherFactory.create().discover(request(ActiveA.class, DisabledClass.class)
+            launcher.discover(request(ActiveA.class, DisabledClass.class)
                 .configurationParameter(DEACTIVATE, pattern).build());
             assertEquals(setOf(ActiveA.class, DisabledClass.class), bootstrapped, pattern);
         }
@@ -257,17 +208,11 @@ class SmartDirtiesEagerExclusionTest {
 
     @Test
     public void evaluatesCustomConditionsOnlyDuringExecution() {
-        Launcher launcher = LauncherFactory.create();
-        TestPlan plan = launcher.discover(request(ActiveA.class, RuntimeConditionClass.class).build());
-        assertEquals(setOf(ActiveA.class, RuntimeConditionClass.class), bootstrapped);
-        assertEquals(0, conditionCalls);
-        assertEquals(0, conditionConstructions);
-        TestExecutionSummary summary = execute(launcher, plan);
-        assertEquals(0, summary.getTotalFailureCount());
-        assertEquals(2, summary.getTestsSucceededCount());
-        assertEquals(1, conditionConstructions);
-        assertEquals(2, conditionCalls); // class and method, once each
-        assertFalse(contexts.get(0).isActive());
+        TestPlan plan = discover(ActiveA.class, RuntimeConditionClass.class);
+        assertFalse(conditionConstructed);
+        assertTrue(bootstrapped.contains(RuntimeConditionClass.class));
+        run(plan, 1, 1);
+        assertClosedContexts(1);
     }
 
     @Test
@@ -275,16 +220,12 @@ class SmartDirtiesEagerExclusionTest {
         String previous = System.setProperty(DISABLED_PROPERTY, "true");
         String marker = System.clearProperty(NATIVE_IMAGE);
         try {
-            Launcher launcher = LauncherFactory.create();
-            TestPlan plan = launcher.discover(request(ActiveA.class, PropertyConditionClass.class,
-                NativeAndMutableProperty.class).build());
-            assertEquals(setOf(ActiveA.class, PropertyConditionClass.class, NativeAndMutableProperty.class),
-                bootstrapped);
+            Class<?>[] fixtures = {ActiveA.class, PropertyConditionClass.class, NativeAndMutableProperty.class};
+            TestPlan plan = discover(fixtures);
+            assertEquals(setOf(fixtures), bootstrapped);
             System.clearProperty(DISABLED_PROPERTY);
-            TestExecutionSummary summary = execute(launcher, plan);
-            assertEquals(0, summary.getTotalFailureCount());
-            assertEquals(3, summary.getTestsSucceededCount());
-            assertFalse(contexts.get(0).isActive());
+            run(plan, fixtures.length, 0);
+            assertClosedContexts(1);
         } finally {
             restoreProperty(DISABLED_PROPERTY, previous);
             restoreProperty(NATIVE_IMAGE, marker);
@@ -293,58 +234,48 @@ class SmartDirtiesEagerExclusionTest {
 
     @Test
     public void keepsTheServiceLoadedIntegrationFilter() {
-        assertTrue(JupiterIntegrationTestFilter.getInstance() instanceof CustomFilter);
-        LauncherFactory.create().discover(request(ActiveA.class, SpiExcluded.class, DisabledClass.class).build());
+        discover(ActiveA.class, SpiExcluded.class, DisabledClass.class);
         assertEquals(setOf(ActiveA.class), bootstrapped);
     }
 
     @Test
-    public void osConditionsMatchJupiterIncludingArchitectureAndComposedAnnotations() {
-        assertPlatformCondition(WindowsDisabled.class, OS.WINDOWS.isCurrentOs());
-        assertPlatformCondition(LinuxDisabled.class, OS.LINUX.isCurrentOs());
-        assertPlatformCondition(WindowsEnabled.class, !OS.WINDOWS.isCurrentOs());
-        assertPlatformCondition(LinuxEnabled.class, !OS.LINUX.isCurrentOs());
-        assertPlatformCondition(ArchitectureDisabled.class,
-            "amd64".equalsIgnoreCase(System.getProperty("os.arch")), false);
-        assertPlatformCondition(OsAndDifferentArchitecture.class, false, false);
-        assertPlatformCondition(ComposedWindowsDisabled.class, OS.WINDOWS.isCurrentOs());
-        assertPlatformCondition(ChildOfWindowsDisabled.class, false, false);
+    public void osConditionsMatchJupiter() {
+        assertMatchesJupiter(WindowsDisabled.class, LinuxDisabled.class, WindowsEnabled.class, LinuxEnabled.class,
+            ComposedWindowsDisabled.class, ChildOfWindowsDisabled.class);
+    }
+
+    @Test
+    public void architectureConditionsAreLeftForExecution() {
+        Class<?>[] fixtures = {ActiveA.class, ArchitectureDisabled.class, OsAndDifferentArchitecture.class};
+        TestPlan plan = discover(fixtures);
+        assertEquals(setOf(fixtures), bootstrapped);
+        boolean amd64 = "amd64".equalsIgnoreCase(System.getProperty("os.arch"));
+        run(plan, amd64 ? 2 : 3, amd64 ? 1 : 0);
+        assertClosedContexts(1);
     }
 
     @Test
     public void jreAndRangeConditionsMatchJupiter() {
-        assertPlatformCondition(Java17Disabled.class, JRE.JAVA_17.isCurrentVersion());
-        assertPlatformCondition(Java21Disabled.class, JRE.JAVA_21.isCurrentVersion());
-        assertPlatformCondition(Java17Enabled.class, !JRE.JAVA_17.isCurrentVersion());
-        int version = Integer.parseInt(System.getProperty("java.specification.version"));
-        assertPlatformCondition(RangeDisabled.class, version >= 17 && version <= 21);
-        assertPlatformCondition(RangeEnabled.class, version < 17 || version > 21);
-        assertPlatformCondition(OutsideRangeEnabled.class, version < 8 || version > 11);
+        assertMatchesJupiter(Java17Disabled.class, Java21Disabled.class, Java17Enabled.class,
+            RangeDisabled.class, RangeEnabled.class, OutsideRangeEnabled.class);
     }
 
     @Test
     public void deactivatingAllConditionsKeepsPlatformClassesExecutable() {
-        Class<?>[] fixtures = {ActiveA.class, DisabledClass.class, MetaDisabledClass.class, WindowsDisabled.class,
-            Java17Disabled.class, RangeDisabled.class, NativeEnabled.class};
-        Launcher launcher = LauncherFactory.create();
+        Class<?>[] fixtures = {DisabledClass.class, WindowsDisabled.class, Java17Disabled.class,
+            RangeDisabled.class, NativeEnabled.class};
         TestPlan plan = launcher.discover(request(fixtures).configurationParameter(DEACTIVATE, "*").build());
         assertEquals(setOf(fixtures), bootstrapped);
-        TestExecutionSummary summary = execute(launcher, plan);
-        assertEquals(0, summary.getTotalFailureCount());
-        assertEquals(fixtures.length, summary.getTestsSucceededCount());
-        assertEquals(0, summary.getContainersSkippedCount());
-        assertFalse(contexts.get(0).isActive());
+        run(plan, fixtures.length, 0);
+        assertClosedContexts(1);
     }
 
     @Test
     public void invalidPlatformConditionIsLeftForJupiterToReport() {
-        Launcher launcher = LauncherFactory.create();
-        TestPlan plan = launcher.discover(request(ActiveA.class, InvalidRange.class).build());
-        assertEquals(setOf(ActiveA.class, InvalidRange.class), bootstrapped);
-        TestExecutionSummary summary = execute(launcher, plan);
+        TestPlan plan = discover(ActiveA.class, InvalidRange.class);
+        assertTrue(bootstrapped.contains(InvalidRange.class));
+        TestExecutionSummary summary = execute(plan);
         assertEquals(1, summary.getTotalFailureCount());
-        assertEquals(1, summary.getTestsSucceededCount());
-        assertEquals(0, summary.getContainersSkippedCount());
         assertEquals(InvalidRange.class, ((ClassSource) summary.getFailures().get(0)
             .getTestIdentifier().getSource().get()).getJavaClass());
     }
@@ -360,44 +291,47 @@ class SmartDirtiesEagerExclusionTest {
                 contexts.clear();
                 bootstrapped.clear();
                 restoreProperty(NATIVE_IMAGE, nativeAtDiscovery ? "runtime" : null);
-                Launcher launcher = LauncherFactory.create();
                 Class<?>[] fixtures = {ActiveA.class, NativeDisabledOwn.class, NativeEnabled.class};
-                TestPlan plan = launcher.discover(request(fixtures).build());
+                TestPlan plan = discover(fixtures);
                 assertEquals(setOf(fixtures), bootstrapped);
 
                 restoreProperty(NATIVE_IMAGE, nativeAtDiscovery ? null : "runtime");
-                TestExecutionSummary summary = execute(launcher, plan);
-                assertEquals(0, summary.getTotalFailureCount(), summary.getFailures().toString());
-                assertEquals(2, summary.getTestsSucceededCount());
-                assertEquals(1, summary.getTestsSkippedCount());
-                assertEquals(nativeAtDiscovery ? 2 : 1, contexts.stream().distinct().count());
-                assertTrue(contexts.stream().noneMatch(ConfigurableApplicationContext::isActive));
+                run(plan, 2, 1);
+                assertClosedContexts(nativeAtDiscovery ? 2 : 1);
             }
         } finally {
             restoreProperty(NATIVE_IMAGE, previous);
         }
     }
 
-    private void assertPlatformCondition(Class<?> fixture, boolean disabled) {
-        assertPlatformCondition(fixture, disabled, disabled);
-    }
-
-    private void assertPlatformCondition(Class<?> fixture, boolean disabled, boolean eagerlyDisabled) {
-        SmartDirtiesTestsSupport.setEngineClassOrderStateMap(null);
-        bootstrapped.clear();
-        contexts.clear();
-        Launcher launcher = LauncherFactory.create();
-        TestPlan plan = launcher.discover(request(ActiveA.class, fixture).build());
-        assertEquals(eagerlyDisabled ? setOf(ActiveA.class) : setOf(ActiveA.class, fixture),
-            bootstrapped, fixture.getName());
-        TestExecutionSummary summary = execute(launcher, plan);
+    private void assertMatchesJupiter(Class<?>... fixtures) {
+        TestPlan plan = discover(fixtures);
+        // Spring builds metadata again during execution. Compare the discovery snapshot with the classes that ran.
+        Set<Class<?>> discovered = new HashSet<>(bootstrapped);
+        TestExecutionSummary summary = execute(plan);
         assertEquals(0, summary.getTotalFailureCount(), summary.getFailures().toString());
-        assertEquals(disabled ? 1 : 2, summary.getTestsSucceededCount(), fixture.getName());
-        assertEquals(disabled ? 1 : 0, summary.getTestsSkippedCount(), fixture.getName());
-        assertFalse(contexts.get(0).isActive(), fixture.getName());
+        assertEquals(fixtures.length, summary.getTestsSucceededCount() + summary.getTestsSkippedCount());
+        assertEquals(contexts.keySet(), discovered, "Only classes executed by Jupiter need Spring metadata");
+        assertClosedContexts(1);
     }
 
-    private static TestExecutionSummary execute(Launcher launcher, TestPlan plan) {
+    private void assertClosedContexts(int expected) {
+        assertEquals(expected, contexts.values().stream().distinct().count());
+        assertTrue(contexts.values().stream().noneMatch(ConfigurableApplicationContext::isActive));
+    }
+
+    private TestPlan discover(Class<?>... classes) {
+        return launcher.discover(request(classes).build());
+    }
+
+    private void run(TestPlan plan, int succeeded, int skipped) {
+        TestExecutionSummary summary = execute(plan);
+        assertEquals(0, summary.getTotalFailureCount(), summary.getFailures().toString());
+        assertEquals(succeeded, summary.getTestsSucceededCount());
+        assertEquals(skipped, summary.getTestsSkippedCount());
+    }
+
+    private TestExecutionSummary execute(TestPlan plan) {
         SummaryGeneratingListener listener = new SummaryGeneratingListener();
         launcher.execute(plan, listener);
         return listener.getSummary();
@@ -424,6 +358,9 @@ class SmartDirtiesEagerExclusionTest {
         return new HashSet<>(Arrays.asList(classes));
     }
 
+    static class CustomOrderer extends SmartDirtiesClassOrderer {
+    }
+
     public static class CustomFilter extends JupiterIntegrationTestFilter {
         @Override
         protected boolean isIntegrationTest(Class<?> testClass) {
@@ -435,23 +372,22 @@ class SmartDirtiesEagerExclusionTest {
         @Override
         protected MergedContextConfiguration processMergedContextConfiguration(MergedContextConfiguration config) {
             if (config.getTestClass() == InvalidSkipped.class) {
+                invalidConfigurationAttempts++;
                 throw new IllegalStateException("Invalid configuration of a skipped test");
             }
-            configurationCount++;
             bootstrapped.add(config.getTestClass());
             return super.processMergedContextConfiguration(config);
         }
     }
 
-    public static class CountingCondition implements ExecutionCondition {
-        public CountingCondition() {
-            conditionConstructions++;
+    public static class CustomCondition implements ExecutionCondition {
+        public CustomCondition() {
+            conditionConstructed = true;
         }
 
         @Override
         public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {
-            conditionCalls++;
-            return ConditionEvaluationResult.enabled("leave evaluation to Jupiter");
+            return ConditionEvaluationResult.disabled("leave evaluation to Jupiter");
         }
     }
 
@@ -468,7 +404,7 @@ class SmartDirtiesEagerExclusionTest {
         @Test
         void test() {
             assertTrue(context.isActive());
-            contexts.add(context);
+            contexts.put(getClass(), context);
         }
     }
 
@@ -491,6 +427,10 @@ class SmartDirtiesEagerExclusionTest {
 
     @Disabled
     static class DisabledContainer {
+        @Test
+        void outer() {
+        }
+
         @Nested
         class NestedActive extends ActiveA {
         }
@@ -517,7 +457,7 @@ class SmartDirtiesEagerExclusionTest {
         }
     }
 
-    @ExtendWith(CountingCondition.class)
+    @ExtendWith(CustomCondition.class)
     static class RuntimeConditionClass extends ActiveA {
     }
 

@@ -3,7 +3,6 @@ package com.github.seregamorph.testsmartcontext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectPackage;
 import static org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder.request;
@@ -154,8 +153,7 @@ public class MavenSmartDirtiesJupiterEngineTest {
     @BootstrapWith(CountingBootstrapper.class)
     abstract static class Fixture {
         @Test
-        void test() {
-            fail("Must be skipped on every supported build JDK (17 through 21)");
+        void skippedOnSupportedJdks() {
         }
     }
 

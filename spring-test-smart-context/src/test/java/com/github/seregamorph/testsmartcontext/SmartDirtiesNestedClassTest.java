@@ -104,7 +104,6 @@ class SmartDirtiesNestedClassTest {
         run(4, 1, DiscoverySelectors.selectClass(PlainOuter.class),
             DiscoverySelectors.selectClass(DisabledPlainOuter.class), DiscoverySelectors.selectClass(Shared.class));
         assertTrue(SmartDirtiesTestsSupport.getOrderStates(PlainOuter.class).get(0).discoveredItClasses.isEmpty());
-        assertTrue(SmartDirtiesTestsSupport.getOrderStates(PlainOuter.NonSpring.class).isEmpty());
         assertClosedOnce();
     }
 

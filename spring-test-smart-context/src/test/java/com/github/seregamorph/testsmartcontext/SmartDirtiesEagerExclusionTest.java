@@ -288,13 +288,8 @@ class SmartDirtiesEagerExclusionTest {
     }
 
     @Test
-    public void architectureConditionsAreLeftForExecution() {
-        Class<?>[] fixtures = {ActiveA.class, ArchitectureDisabled.class, OsAndDifferentArchitecture.class};
-        TestPlan plan = discover(fixtures);
-        assertEquals(setOf(fixtures), bootstrapped);
-        boolean amd64 = "amd64".equalsIgnoreCase(System.getProperty("os.arch"));
-        run(plan, amd64 ? 2 : 3, amd64 ? 1 : 0);
-        assertClosedContexts(1);
+    public void architectureConditionsMatchJupiter() {
+        assertMatchesJupiter(ActiveA.class, ArchitectureDisabled.class, OsAndDifferentArchitecture.class);
     }
 
     @Test

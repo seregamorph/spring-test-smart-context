@@ -32,6 +32,8 @@ public abstract class SmartDirtiesTestsSupport {
 
     private static final Logger log = LoggerFactory.getLogger(SmartDirtiesTestsSupport.class);
 
+    protected static final String CONDITIONS_DEACTIVATE = "junit.jupiter.conditions.deactivate";
+
     protected static final String ENGINE_TESTNG = "testng";
     protected static final String ENGINE_JUNIT_JUPITER = "junit-jupiter";
     // note: same as KotestJunitPlatformTestEngine.EngineId = "kotest"
@@ -62,6 +64,14 @@ public abstract class SmartDirtiesTestsSupport {
             this.engine = engine;
             this.integrationTestFilter = integrationTestFilter;
             this.discoveredItClasses = Collections.unmodifiableSet(new LinkedHashSet<>(discoveredItClasses));
+        }
+
+        boolean hasExclusions() {
+            return integrationTestFilter instanceof ExcludingFilter;
+        }
+
+        private boolean isExcluded(Class<?> testClass) {
+            return hasExclusions() && ((ExcludingFilter) integrationTestFilter).excluded.contains(testClass);
         }
     }
 
@@ -227,6 +237,57 @@ public abstract class SmartDirtiesTestsSupport {
         SmartDirtiesTestsSupport.engineClassOrderStateMap.put(engine, classOrderStateMap);
     }
 
+    protected static IntegrationTestFilter excluding(IntegrationTestFilter filter, Set<Class<?>> excluded) {
+        return excluded.isEmpty() ? filter : new ExcludingFilter(filter, excluded);
+    }
+
+    private static final class ExcludingFilter extends IntegrationTestFilter {
+
+        private final IntegrationTestFilter delegate;
+        private final Set<Class<?>> excluded;
+
+        private ExcludingFilter(IntegrationTestFilter delegate, Set<Class<?>> excluded) {
+            this.delegate = delegate;
+            this.excluded = excluded;
+        }
+
+        @Override
+        protected boolean isIntegrationTest(Class<?> testClass) {
+            return !excluded.contains(testClass) && delegate.isIntegrationTest(testClass);
+        }
+
+        @Override
+        protected boolean isSpringTestClass(Class<?> testClass) {
+            return !excluded.contains(testClass) && delegate.isSpringTestClass(testClass);
+        }
+    }
+
+    static void regroupJupiterClasses(IntegrationTestFilter filter) {
+        Map<Class<?>, ClassGroupState> previous = getTestClasses(ENGINE_JUNIT_JUPITER);
+        // Maven may execute a previously discovered suite one class at a time.
+        List<Class<?>> roots = previous.keySet().stream()
+            .filter(testClass -> !isInnerClass(testClass))
+            .collect(Collectors.toList());
+        TestSortResult result = SmartDirtiesTestsSorter.getInstance().regroup(roots, filter);
+        setTestClassesLists(ENGINE_JUNIT_JUPITER, result);
+        Map<Class<?>, ClassGroupState> current = getTestClasses(ENGINE_JUNIT_JUPITER);
+        previous.forEach((testClass, state) -> {
+            ClassGroupState group = current.get(testClass);
+            if (group == null || !state.completedItClasses.contains(testClass)) {
+                return;
+            }
+            group.completedItClasses.add(testClass);
+            if (state.isExcluded(testClass)) {
+                for (Class<?> nestedClass : NestedTestClasses.getNestedTestClasses(testClass)) {
+                    ClassGroupState nested = current.get(nestedClass);
+                    if (nested != null) {
+                        nested.completedItClasses.add(nestedClass);
+                    }
+                }
+            }
+        });
+    }
+
     protected static void setFailureCause(Throwable failureCause) {
         SmartDirtiesTestsSupport.failureCause = failureCause;
     }
@@ -282,6 +343,15 @@ public abstract class SmartDirtiesTestsSupport {
                 }
             }
         }
+    }
+
+    static boolean recordExcludedSkip(@Nullable ClassGroupState state, Class<?> testClass) {
+        if (state != null && state.isExcluded(testClass)) {
+            // If a later per-class plan deactivates conditions, this class has already been skipped.
+            state.completedItClasses.add(testClass);
+            return true;
+        }
+        return false;
     }
 
     private static boolean isRegistered(Class<?> testClass) {

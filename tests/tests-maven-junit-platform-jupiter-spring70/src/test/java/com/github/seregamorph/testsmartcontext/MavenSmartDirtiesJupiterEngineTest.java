@@ -3,6 +3,8 @@ package com.github.seregamorph.testsmartcontext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectPackage;
 import static org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder.request;
 
@@ -18,12 +20,24 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledForJreRange;
+import org.junit.jupiter.api.condition.DisabledOnJre;
+import org.junit.jupiter.api.condition.EnabledForJreRange;
+import org.junit.jupiter.api.condition.EnabledOnJre;
+import org.junit.platform.launcher.core.LauncherFactory;
+import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 import org.junit.platform.testkit.engine.EngineTestKit;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.test.context.BootstrapWith;
+import org.springframework.test.context.MergedContextConfiguration;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.support.DefaultTestContextBootstrapper;
 
 public class MavenSmartDirtiesJupiterEngineTest {
 
     private static final String ENGINE = "junit-jupiter";
 
+    private static int configurationCount;
     private static Map<String, Map<Class<?>, SmartDirtiesTestsSupport.ClassGroupState>> prevEngineClassOrderStateMap;
 
     @BeforeAll
@@ -104,5 +118,60 @@ public class MavenSmartDirtiesJupiterEngineTest {
 
         System.out.println("<<<EngineTestKit duplicating the suite<<<");
         System.out.println("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<");
+    }
+
+    @Test
+    public void usesJupiter6NumericVersionRulesWithoutBuildingSpringConfiguration() {
+        var previous = SmartDirtiesTestsSupport.setEngineClassOrderStateMap(null);
+        configurationCount = 0;
+        try {
+            var request = request().selectors(
+                selectClass(DisabledOnCurrentJre.class), selectClass(DisabledRange.class),
+                selectClass(EnabledOnFutureJre.class), selectClass(EnabledRange.class)).build();
+            var summary = new SummaryGeneratingListener();
+            LauncherFactory.create().execute(request, summary);
+            assertEquals(0, summary.getSummary().getTotalFailureCount());
+            assertEquals(4, summary.getSummary().getTestsSkippedCount());
+            assertEquals(0, configurationCount);
+        } finally {
+            SmartDirtiesTestsSupport.setEngineClassOrderStateMap(previous);
+        }
+    }
+
+    public static class CountingBootstrapper extends DefaultTestContextBootstrapper {
+        @Override
+        protected MergedContextConfiguration processMergedContextConfiguration(MergedContextConfiguration config) {
+            configurationCount++;
+            return super.processMergedContextConfiguration(config);
+        }
+    }
+
+    @Configuration
+    static class Config {
+    }
+
+    @SpringJUnitConfig(Config.class)
+    @BootstrapWith(CountingBootstrapper.class)
+    abstract static class Fixture {
+        @Test
+        void test() {
+            fail("Must be skipped on every supported build JDK (17 through 21)");
+        }
+    }
+
+    @DisabledOnJre(versions = {17, 18, 19, 20, 21})
+    static class DisabledOnCurrentJre extends Fixture {
+    }
+
+    @DisabledForJreRange(minVersion = 17, maxVersion = 21)
+    static class DisabledRange extends Fixture {
+    }
+
+    @EnabledOnJre(versions = 1000)
+    static class EnabledOnFutureJre extends Fixture {
+    }
+
+    @EnabledForJreRange(minVersion = 1000, maxVersion = 1001)
+    static class EnabledRange extends Fixture {
     }
 }

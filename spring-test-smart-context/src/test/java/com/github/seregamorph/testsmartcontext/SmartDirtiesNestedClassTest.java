@@ -99,6 +99,15 @@ class SmartDirtiesNestedClassTest {
         assertClosedOnce();
     }
 
+    @Test
+    public void eagerExclusionPreservesPlainOuterClassificationAndNestedContextSharing() {
+        run(4, 1, DiscoverySelectors.selectClass(PlainOuter.class),
+            DiscoverySelectors.selectClass(DisabledPlainOuter.class), DiscoverySelectors.selectClass(Shared.class));
+        assertTrue(SmartDirtiesTestsSupport.getOrderStates(PlainOuter.class).get(0).discoveredItClasses.isEmpty());
+        assertTrue(SmartDirtiesTestsSupport.getOrderStates(PlainOuter.NonSpring.class).isEmpty());
+        assertClosedOnce();
+    }
+
     private void assertClosedOnce() {
         assertEquals(1, createdMarkers.size(), "Classes with the same configuration must share a single context");
         assertEquals(1, createdMarkers.get(0).closeCount, "Close the context before Launcher returns");

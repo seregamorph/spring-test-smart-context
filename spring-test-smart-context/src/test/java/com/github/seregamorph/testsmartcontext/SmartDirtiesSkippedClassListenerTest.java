@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
@@ -67,12 +66,7 @@ class SmartDirtiesSkippedClassListenerTest {
     @Test
     public void skippedLastClassClosesContextWithoutItsSpringCallbacks() {
         run(1, 1, BRunning.class, ZDisabled.class);
-        assertClosedOnce();
-    }
-
-    @Test
-    public void runtimeDisabledConditionAlsoCompletesTheGroup() {
-        run(1, 1, BRunning.class, ZConditional.class);
+        assertEquals(1, CountingListener.instanceCount, "Only the executed class needs test execution listeners");
         assertClosedOnce();
     }
 
@@ -87,13 +81,6 @@ class SmartDirtiesSkippedClassListenerTest {
     public void skippedUnitClassIsIgnored() {
         run(0, 1, DisabledUnit.class);
         assertTrue(createdMarkers.isEmpty());
-    }
-
-    @Test
-    public void skippedClassDoesNotCreateTestExecutionListeners() {
-        run(1, 1, BRunning.class, ZDisabled.class);
-        assertEquals(1, CountingListener.instanceCount, "Only the executed class needs test execution listeners");
-        assertClosedOnce();
     }
 
     private void assertClosedOnce() {
@@ -152,6 +139,11 @@ class SmartDirtiesSkippedClassListenerTest {
     @SpringJUnitConfig(Config.class)
     public abstract static class Shared {
 
+        // Keep these fixtures on the runtime skip path. @Disabled is excluded during discovery.
+        public static boolean disabled() {
+            return true;
+        }
+
         @Autowired
         private Marker marker;
 
@@ -161,34 +153,30 @@ class SmartDirtiesSkippedClassListenerTest {
         }
     }
 
-    @Disabled
+    @DisabledIf("disabled")
     public static class ADisabled extends Shared {
     }
 
     public static class BRunning extends Shared {
     }
 
-    @Disabled
+    @DisabledIf("disabled")
     public static class MDisabled extends Shared {
     }
 
     public static class YRunning extends Shared {
     }
 
-    @Disabled
+    @DisabledIf("disabled")
     public static class ZDisabled extends Shared {
     }
 
     @DisabledIf("disabled")
-    public static class ZConditional extends Shared {
+    public static class DisabledUnit {
 
         static boolean disabled() {
             return true;
         }
-    }
-
-    @Disabled
-    public static class DisabledUnit {
 
         @Test
         public void unused() {

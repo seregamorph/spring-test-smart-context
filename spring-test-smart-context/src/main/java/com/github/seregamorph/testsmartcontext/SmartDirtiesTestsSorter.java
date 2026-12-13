@@ -25,7 +25,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.BootstrapUtilsHelper;
 import org.springframework.test.context.MergedContextConfiguration;
 import org.springframework.test.context.TestContextAnnotationUtils;
-import org.springframework.test.context.TestContextBootstrapper;
 
 /**
  * The logic of this class can be customized via
@@ -77,7 +76,20 @@ public class SmartDirtiesTestsSorter {
         IntegrationTestFilter integrationTestFilter
     ) {
         initialSort(testItems, testClassExtractor);
+        return group(testItems, testClassExtractor, integrationTestFilter, false);
+    }
 
+    // The launcher has already fixed the order. Only the completion groups can change now.
+    TestSortResult regroup(List<Class<?>> testClasses, IntegrationTestFilter filter) {
+        return group(testClasses, TestClassExtractor.ofClass(testClass -> testClass), filter, true);
+    }
+
+    private <T> TestSortResult group(
+        List<T> testItems,
+        TestClassExtractor<? super T> testClassExtractor,
+        IntegrationTestFilter integrationTestFilter,
+        boolean regroup
+    ) {
         Set<Class<?>> itClasses = new LinkedHashSet<>();
         Set<Class<?>> nonItClasses = new LinkedHashSet<>();
         for (T t : testItems) {
@@ -91,7 +103,7 @@ public class SmartDirtiesTestsSorter {
             }
         }
 
-        if (!itClasses.isEmpty()) {
+        if (!regroup && !itClasses.isEmpty()) {
             logSuiteTests(testItems.size(), itClasses, nonItClasses, testClassExtractor.getItemType());
         }
 
@@ -107,11 +119,16 @@ public class SmartDirtiesTestsSorter {
             if (isContainer) {
                 containerClasses.add(itClass);
             } else {
-                TestContextBootstrapper bootstrapper = BootstrapUtilsHelper.resolveTestContextBootstrapper(itClass);
                 try {
-                    mergedContextConfiguration = bootstrapper.buildMergedContextConfiguration();
+                    mergedContextConfiguration = BootstrapUtilsHelper.resolveTestContextBootstrapper(itClass)
+                        .buildMergedContextConfiguration();
                 } catch (RuntimeException e) {
-                    // failed to calculate configuration
+                    if (regroup) {
+                        // A still-disabled class may have an invalid configuration. Recover the remaining groups.
+                        logger.warn("Failed to rebuild MergedContextConfiguration for {}", itClass, e);
+                        nonItClasses.add(itClass);
+                        continue;
+                    }
                     throw new IllegalStateException("Failed to build MergedContextConfiguration for " + itClass, e);
                 }
                 // Sequentially each unique mergedContextConfiguration will have own order
@@ -154,6 +171,13 @@ public class SmartDirtiesTestsSorter {
         // (without own context group)
         Set<Class<?>> registeredNonItClasses = new LinkedHashSet<>(nonItClasses);
         registeredNonItClasses.addAll(containerClasses);
+
+        if (regroup) {
+            List<List<Class<?>>> groups = configToTests.values().stream()
+                .map(group -> new ArrayList<>(group.classes))
+                .collect(Collectors.toList());
+            return new TestSortResult(integrationTestFilter, groups, registeredNonItClasses);
+        }
 
         testItems.sort(comparing(testItem -> {
             Class<?> testClass = testClassExtractor.getTestClass(testItem);

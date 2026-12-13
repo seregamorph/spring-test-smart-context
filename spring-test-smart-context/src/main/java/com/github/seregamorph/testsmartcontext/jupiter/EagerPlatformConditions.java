@@ -30,7 +30,41 @@ final class EagerPlatformConditions {
         DisabledOnJre.class, EnabledOnJre.class,
         DisabledForJreRange.class, EnabledForJreRange.class);
 
+    private static final ClassValue<Boolean> HAS_CONDITION = new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            if (type == Disabled.class || CONDITIONS.contains(type)
+                || AnnotationSupport.isAnnotated(type, Disabled.class)) {
+                return true;
+            }
+            for (Class<? extends Annotation> condition : CONDITIONS) {
+                if (AnnotationSupport.isAnnotated(type, condition)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    };
+
+    private static boolean mayHaveCondition(Class<?> testClass) {
+        if (testClass.getInterfaces().length != 0) {
+            return true;
+        }
+        for (Annotation annotation : testClass.getAnnotations()) {
+            if (HAS_CONDITION.get(annotation.annotationType())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean isDisabled(Class<?> testClass) {
+        if (testClass.isAnnotationPresent(Disabled.class)) {
+            return true;
+        }
+        if (!mayHaveCondition(testClass)) {
+            return false;
+        }
         if (AnnotationSupport.isAnnotated(testClass, Disabled.class)) {
             return true;
         }

@@ -22,7 +22,7 @@
         junit-platform.properties (fixed by https://github.com/apache/maven-surefire/pull/3530), see
         https://github.com/seregamorph/spring-test-smart-context/issues/65
         Drop this override and configurationParameters below when the fixed version is released -->
-        <maven-surefire.version>3.6.0</maven-surefire.version>
+        <maven-surefire.version>3.6.1</maven-surefire.version>
     </properties>
 
     <build>

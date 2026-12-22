@@ -61,15 +61,18 @@ public abstract class SmartDirtiesTestsSupport {
     private static final class LastSort {
         private final Object discoveryKey;
         private final TestSortResult testSortResult;
+        private final List<Class<?>> sortedClasses;
         private final Map<Class<?>, ClassGroupState> classOrderStateMap;
 
         private LastSort(
             Object discoveryKey,
             TestSortResult testSortResult,
+            List<Class<?>> sortedClasses,
             Map<Class<?>, ClassGroupState> classOrderStateMap
         ) {
             this.discoveryKey = discoveryKey;
             this.testSortResult = testSortResult;
+            this.sortedClasses = sortedClasses;
             this.classOrderStateMap = classOrderStateMap;
         }
     }
@@ -265,11 +268,12 @@ public abstract class SmartDirtiesTestsSupport {
     protected static synchronized void setTestClassesLists(
         String engine,
         TestSortResult testSortResult,
-        Object discoveryKey
+        Object discoveryKey,
+        List<Class<?>> sortedClasses
     ) {
         // Always rebuild the state, so the completion of a previous execution is not carried over
         setTestClassesLists(engine, testSortResult);
-        engineLastSortMap.put(engine, new LastSort(discoveryKey, testSortResult, getTestClasses(engine)));
+        engineLastSortMap.put(engine, new LastSort(discoveryKey, testSortResult, new ArrayList<>(sortedClasses), getTestClasses(engine)));
     }
 
     /**
@@ -287,6 +291,21 @@ public abstract class SmartDirtiesTestsSupport {
             && lastSort.classOrderStateMap == getTestClasses(engine)) {
             log.debug("Reusing the sort result of repeated discovery: {}", lastSort.testSortResult);
             return lastSort.testSortResult;
+        }
+        return null;
+    }
+
+    /**
+     * Returns all discovered classes (both integration and non-integration) in the order of the previous sort, see
+     * {@link #getRepeatedSortResult(String, Object)}. Launchers that discover the suite repeatedly pass a new unsorted
+     * list, which must be reordered accordingly.
+     */
+    @Nullable
+    protected static synchronized List<Class<?>> getRepeatedSortOrder(String engine, Object discoveryKey) {
+        LastSort lastSort = engineLastSortMap.get(engine);
+        if (lastSort != null && lastSort.discoveryKey.equals(discoveryKey)
+            && lastSort.classOrderStateMap == getTestClasses(engine)) {
+            return lastSort.sortedClasses;
         }
         return null;
     }

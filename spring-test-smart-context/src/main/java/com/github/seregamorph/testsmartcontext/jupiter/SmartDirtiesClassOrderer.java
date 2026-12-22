@@ -9,8 +9,10 @@ import com.github.seregamorph.testsmartcontext.TestSortResult;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.ClassDescriptor;
@@ -98,11 +100,22 @@ public class SmartDirtiesClassOrderer extends SmartDirtiesTestsSupport implement
                 // resolve the Spring configurations and print the suite again.
                 discoveryKey = Arrays.asList(getClass(), new ArrayList<>(uniqueClasses), excludedClasses);
                 TestSortResult repeatedSortResult = getRepeatedSortResult(ENGINE_JUNIT_JUPITER, discoveryKey);
-                // Disabled singletons also need non-IT state to avoid Spring metadata during skip cleanup.
-                testClassesLists = repeatedSortResult != null ? repeatedSortResult
-                    : SmartDirtiesTestsSorter.getInstance().sort(classDescriptors,
+                List<Class<?>> repeatedSortOrder = getRepeatedSortOrder(ENGINE_JUNIT_JUPITER, discoveryKey);
+                if (repeatedSortResult != null && repeatedSortOrder != null) {
+                    // The launcher passes a new unsorted list, it must be ordered as in the first discovery.
+                    Map<Class<?>, Integer> classToIndex = new HashMap<>();
+                    for (Class<?> testClass : repeatedSortOrder) {
+                        classToIndex.put(testClass, classToIndex.size());
+                    }
+                    classDescriptors.sort(comparing((ClassDescriptor descriptor) ->
+                        classToIndex.getOrDefault(descriptor.getTestClass(), Integer.MAX_VALUE)));
+                    testClassesLists = repeatedSortResult;
+                } else {
+                    // Disabled singletons also need non-IT state to avoid Spring metadata during skip cleanup.
+                    testClassesLists = SmartDirtiesTestsSorter.getInstance().sort(classDescriptors,
                         TestClassExtractor.ofClass(ClassDescriptor::getTestClass),
                         excluding(JupiterIntegrationTestFilter.getInstance(), excludedClasses));
+                }
             }
         } catch (Throwable e) {
             SmartDirtiesTestsSupport.setFailureCause(e);
@@ -111,7 +124,10 @@ public class SmartDirtiesClassOrderer extends SmartDirtiesTestsSupport implement
         if (discoveryKey == null) {
             SmartDirtiesTestsSupport.setTestClassesLists(ENGINE_JUNIT_JUPITER, testClassesLists);
         } else {
-            SmartDirtiesTestsSupport.setTestClassesLists(ENGINE_JUNIT_JUPITER, testClassesLists, discoveryKey);
+            List<Class<?>> sortedClasses = classDescriptors.stream().map(ClassDescriptor::getTestClass)
+                .collect(Collectors.toList());
+            SmartDirtiesTestsSupport.setTestClassesLists(ENGINE_JUNIT_JUPITER, testClassesLists, discoveryKey,
+                sortedClasses);
         }
     }
 }

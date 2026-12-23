@@ -26,7 +26,26 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <runOrder>alphabetical</runOrder>
+                    <runOrder>filesystem</runOrder>
+                    <systemPropertyVariables>
+                        <execution.order.file>${project.build.directory}/execution-order.txt</execution.order.file>
+                    </systemPropertyVariables>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.apache.maven.surefire</groupId>
+                        <artifactId>surefire-junit-platform</artifactId>
+                        <version>${maven-surefire.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <execution.order.verify.file>${project.build.directory}/execution-order.txt</execution.order.verify.file>
+                    </systemPropertyVariables>
                 </configuration>
                 <dependencies>
                     <dependency>

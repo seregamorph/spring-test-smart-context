@@ -182,6 +182,11 @@ public class SmartDirtiesTestsSorter {
             return new TestSortResult(integrationTestFilter, groups, registeredNonItClasses);
         }
 
+        // exactly the classes (including @Nested with own configuration) which must report their completion
+        SmartDirtiesMissingListenerCheck.check(configToTests.values().stream()
+            .flatMap(group -> group.classes.stream())
+            .collect(Collectors.toList()));
+
         testItems.sort(comparing(testItem -> {
             Class<?> testClass = testClassExtractor.getTestClass(testItem);
             Integer order = classToOrder.get(testClass);

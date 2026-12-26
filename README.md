@@ -90,6 +90,11 @@ to use smart auto-close context implemented by this library instead. Keep the an
 
 Also it's recommended to configure `"INFO"` level for `com.github.seregamorph.testsmartcontext` logger.
 
+Integration test classes without `SmartDirtiesContextTestExecutionListener` are logged as a warning, because their
+contexts are not closed early. It usually happens when `@TestExecutionListeners` replaces the default listeners. To fail
+the test run instead, set the system property
+`-Dtestsmartcontext.missingSmartDirtiesContextListenerPolicy=FAIL` (default is `WARN`).
+
 ### How it works
 
 <details>

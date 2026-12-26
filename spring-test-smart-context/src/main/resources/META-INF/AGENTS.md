@@ -60,6 +60,9 @@ junit-platform.properties was found in the classpath`. Alternatively, pass it as
   also see the list of integration and non-integration classes and context reuse.
 - The warning `Test ... was not recognized as spring integration test by ...` means that a custom extension or
   listener activates Spring in a way the default filter doesn't detect. Provide a custom filter (see below).
+- The warning `SmartDirtiesContextTestExecutionListener is missing in N integration test class(es)` means that the
+  contexts of the listed classes are not closed early, usually because `@TestExecutionListeners` replaces the default
+  listeners. Add the listener as described in the message.
 
 ## Customization (Java `ServiceLoader` SPI)
 Register a subclass in the consumer test resources, `META-INF/services/<fully.qualified.BaseClass>`:
@@ -73,6 +76,8 @@ Register a subclass in the consumer test resources, `META-INF/services/<fully.qu
   go) or `initialSort(...)`.
 - System property `-Dtestsmartcontext.reverse=true` reverses the initial alphabetical order. This is useful to detect
   hidden inter-test dependencies.
+- System property `-Dtestsmartcontext.missingSmartDirtiesContextListenerPolicy=FAIL` fails the test run if integration
+  test classes miss `SmartDirtiesContextTestExecutionListener`. The default `WARN` only logs them.
 
 ## Other utilities
 - `com.github.seregamorph.testsmartcontext.jdbc.LateInitDataSource` is a `DataSource` decorator that resolves its

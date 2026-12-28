@@ -58,7 +58,7 @@ class SmartDirtiesPerClassLifecycleTest {
         run(WithoutListener.class);
         new TestContextManager(WithoutListener.class).getTestContext().markApplicationContextDirty(null);
 
-        assertEvents("null");
+        assertEvents(WithoutListener.class.getName());
     }
 
     private static void assertEvents(String testClassName) {

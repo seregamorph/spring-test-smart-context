@@ -32,13 +32,8 @@ public class SpringContextEventLoggerListener implements ApplicationListener<App
 
     protected void onCreated() {
         String currentTestClassName = CurrentTestContext.getCurrentTestClassName();
-        if (currentTestClassName == null) {
-            logger.warn("Could not resolve current class name, ensure that SmartDirtiesContextTestExecutionListener " +
-                "is registered for test class. Hint:\n" +
-                "Maybe you should set @TestExecutionListeners.mergeMode to MERGE_WITH_DEFAULTS for your test class.");
-        } else {
-            logger.info("Creating context for {}", currentTestClassName);
-        }
+        // See SpringContextEventLoggerListenerCustomizerFactory, the currentTestClassName should not be null
+        logger.info("Creating context for {}", currentTestClassName);
     }
 
     @Override

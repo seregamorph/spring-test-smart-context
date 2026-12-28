@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.ServiceLoader;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.lang.NonNull;
+import org.springframework.test.context.BootstrapUtilsHelper;
 import org.springframework.test.context.ContextConfigurationAttributes;
 import org.springframework.test.context.ContextCustomizer;
 import org.springframework.test.context.ContextCustomizerFactory;
@@ -27,7 +28,7 @@ public class SpringContextEventLoggerListenerCustomizerFactory implements Contex
 
         @Override
         public void customizeContext(ConfigurableApplicationContext context, MergedContextConfiguration mergedConfig) {
-            context.addApplicationListener(getSpringContextEventLoggerListener());
+            context.addApplicationListener(createListener(mergedConfig.getTestClass()));
         }
 
         @Override
@@ -41,6 +42,27 @@ public class SpringContextEventLoggerListenerCustomizerFactory implements Contex
         public int hashCode() {
             return 0;
         }
+    }
+
+    // With @TestInstance(PER_CLASS) the context is loaded before beforeTestClass, so the current test class is either
+    // not defined yet or refers to the enclosing class
+    private static SpringContextEventLoggerListener createListener(Class<?> testClass) {
+        // without SmartDirtiesContextTestExecutionListener keep the class undefined to log the warning
+        if (testClass.equals(CurrentTestContext.getCurrentTestClass())
+            || !isSmartDirtiesListenerRegistered(testClass)) {
+            return getSpringContextEventLoggerListener();
+        }
+        CurrentTestContext.pushCurrentTestClass(testClass);
+        try {
+            return getSpringContextEventLoggerListener();
+        } finally {
+            CurrentTestContext.popCurrentTestClass();
+        }
+    }
+
+    private static boolean isSmartDirtiesListenerRegistered(Class<?> testClass) {
+        return BootstrapUtilsHelper.resolveTestContextBootstrapper(testClass).getTestExecutionListeners().stream()
+            .anyMatch(listener -> listener instanceof SmartDirtiesContextTestExecutionListener);
     }
 
     private static SpringContextEventLoggerListener getSpringContextEventLoggerListener() {

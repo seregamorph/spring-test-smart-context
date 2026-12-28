@@ -8,6 +8,7 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ApplicationContextEvent;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.lang.Nullable;
 
 /**
  * Helper bean that logs spring bootstrap and shutdown events.
@@ -20,6 +21,10 @@ public class SpringContextEventLoggerListener implements ApplicationListener<App
     private static final Logger logger = LoggerFactory.getLogger(SpringContextEventLoggerListener.class);
 
     private final long createdNanos = System.nanoTime();
+
+    // the test class which triggered the context creation, reset after the context is refreshed
+    @Nullable
+    private Class<?> creationTestClass = CurrentTestContext.getCurrentTestClass();
 
     public SpringContextEventLoggerListener() {
         onCreated();
@@ -39,9 +44,25 @@ public class SpringContextEventLoggerListener implements ApplicationListener<App
     @Override
     public void onApplicationEvent(ApplicationContextEvent event) {
         if (event instanceof ContextRefreshedEvent) {
-            onContextRefreshedEvent((ContextRefreshedEvent) event);
+            onCreationRefreshedEvent((ContextRefreshedEvent) event);
         } else if (event instanceof ContextClosedEvent) {
             onContextClosedEvent((ContextClosedEvent) event);
+        }
+    }
+
+    private void onCreationRefreshedEvent(ContextRefreshedEvent event) {
+        // only the first event belongs to the context of this listener, later ones are published by child contexts
+        Class<?> testClass = creationTestClass;
+        creationTestClass = null;
+        if (testClass == null) {
+            onContextRefreshedEvent(event);
+            return;
+        }
+        CurrentTestContext.pushCurrentTestClass(testClass);
+        try {
+            onContextRefreshedEvent(event);
+        } finally {
+            CurrentTestContext.popCurrentTestClass();
         }
     }
 

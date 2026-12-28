@@ -21,8 +21,14 @@ public class CurrentTestContext {
      */
     @Nullable
     public static String getCurrentTestClassName() {
+        Class<?> currentTestClass = getCurrentTestClass();
+        return currentTestClass == null ? null : currentTestClass.getName();
+    }
+
+    @Nullable
+    static Class<?> getCurrentTestClass() {
         Stack<Class<?>> stack = currentTestClass.get();
-        return stack == null ? null : stack.peek().getName();
+        return stack == null ? null : stack.peek();
     }
 
     static void pushCurrentTestClass(Class<?> testClass) {

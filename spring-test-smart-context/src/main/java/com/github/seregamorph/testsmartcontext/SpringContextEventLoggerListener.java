@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ApplicationContextEvent;
 import org.springframework.context.event.ContextClosedEvent;
@@ -26,6 +27,10 @@ public class SpringContextEventLoggerListener implements ApplicationListener<App
     @Nullable
     private Class<?> creationTestClass = CurrentTestContext.getCurrentTestClass();
 
+    // child contexts publish their events to the listeners of the parent as well
+    @Nullable
+    private ApplicationContext ownContext;
+
     public SpringContextEventLoggerListener() {
         onCreated();
     }
@@ -34,6 +39,10 @@ public class SpringContextEventLoggerListener implements ApplicationListener<App
         String currentTestClassName = CurrentTestContext.getCurrentTestClassName();
         // See SpringContextEventLoggerListenerCustomizerFactory, the currentTestClassName should not be null
         logger.info("Creating context for {}", currentTestClassName);
+    }
+
+    void setOwnContext(ApplicationContext ownContext) {
+        this.ownContext = ownContext;
     }
 
     @Override
@@ -46,9 +55,11 @@ public class SpringContextEventLoggerListener implements ApplicationListener<App
     }
 
     private void onCreationRefreshedEvent(ContextRefreshedEvent event) {
-        // only the first event belongs to the context of this listener, later ones are published by child contexts
+        // a child context started by a lifecycle bean is refreshed earlier than the context of this listener
         Class<?> testClass = creationTestClass;
-        creationTestClass = null;
+        if (event.getApplicationContext() == ownContext) {
+            creationTestClass = null;
+        }
         if (testClass == null) {
             onContextRefreshedEvent(event);
             return;

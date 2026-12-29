@@ -54,7 +54,7 @@ class SmartDirtiesPerClassLifecycleTest {
     }
 
     @Test
-    public void shouldNotResolveTestClassWithoutSmartDirtiesListener() {
+    public void shouldResolveTestClassWithoutSmartDirtiesListener() {
         run(WithoutListener.class);
         new TestContextManager(WithoutListener.class).getTestContext().markApplicationContextDirty(null);
 

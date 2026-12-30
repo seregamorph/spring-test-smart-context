@@ -555,7 +555,7 @@ class SmartDirtiesEagerExclusionTest {
     static class Java17Enabled extends ActiveA {
     }
 
-    @DisabledForJreRange(min = JRE.JAVA_17, max = JRE.JAVA_21)
+    @DisabledForJreRange(min = JRE.JAVA_8)
     static class RangeDisabled extends ActiveA {
     }
 
@@ -567,7 +567,7 @@ class SmartDirtiesEagerExclusionTest {
     static class OutsideRangeEnabled extends ActiveA {
     }
 
-    @DisabledForJreRange(min = JRE.JAVA_17, max = JRE.JAVA_21)
+    @DisabledForJreRange(min = JRE.JAVA_8)
     static class InvalidSkipped extends ActiveA {
     }
 

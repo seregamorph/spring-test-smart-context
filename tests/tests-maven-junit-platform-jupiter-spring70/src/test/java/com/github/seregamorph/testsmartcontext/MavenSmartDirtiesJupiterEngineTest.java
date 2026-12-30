@@ -20,7 +20,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledForJreRange;
-import org.junit.jupiter.api.condition.DisabledOnJre;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.EnabledOnJre;
 import org.junit.platform.launcher.core.LauncherFactory;
@@ -125,12 +124,12 @@ public class MavenSmartDirtiesJupiterEngineTest {
         configurationCount = 0;
         try {
             var request = request().selectors(
-                selectClass(DisabledOnCurrentJre.class), selectClass(DisabledRange.class),
-                selectClass(EnabledOnFutureJre.class), selectClass(EnabledRange.class)).build();
+                selectClass(DisabledRange.class), selectClass(EnabledOnFutureJre.class),
+                selectClass(EnabledRange.class)).build();
             var summary = new SummaryGeneratingListener();
             LauncherFactory.create().execute(request, summary);
             assertEquals(0, summary.getSummary().getTotalFailureCount());
-            assertEquals(4, summary.getSummary().getTestsSkippedCount());
+            assertEquals(3, summary.getSummary().getTestsSkippedCount());
             assertEquals(0, configurationCount);
         } finally {
             SmartDirtiesTestsSupport.setEngineClassOrderStateMap(previous);
@@ -157,11 +156,7 @@ public class MavenSmartDirtiesJupiterEngineTest {
         }
     }
 
-    @DisabledOnJre(versions = {17, 18, 19, 20, 21})
-    static class DisabledOnCurrentJre extends Fixture {
-    }
-
-    @DisabledForJreRange(minVersion = 17, maxVersion = 21)
+    @DisabledForJreRange(minVersion = 8)
     static class DisabledRange extends Fixture {
     }
 

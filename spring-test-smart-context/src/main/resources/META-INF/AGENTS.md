@@ -77,7 +77,9 @@ Register a subclass in the consumer test resources, `META-INF/services/<fully.qu
 - System property `-Dtestsmartcontext.reverse=true` reverses the initial alphabetical order. This is useful to detect
   hidden inter-test dependencies.
 - System property `-Dtestsmartcontext.missingSmartDirtiesContextListenerPolicy=FAIL` fails the test run if integration
-  test classes miss `SmartDirtiesContextTestExecutionListener`. The default `WARN` only logs them.
+  test classes miss `SmartDirtiesContextTestExecutionListener`. The default `WARN` only logs them. A run with a single
+  test class is usually not checked. With JUnit Jupiter before 5.13 the run fails only if at least one executed class
+  has the listener.
 
 ## Other utilities
 - `com.github.seregamorph.testsmartcontext.jdbc.LateInitDataSource` is a `DataSource` decorator that resolves its

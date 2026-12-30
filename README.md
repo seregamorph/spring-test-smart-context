@@ -95,6 +95,12 @@ contexts are not closed early. It usually happens when `@TestExecutionListeners`
 the test run instead, set the system property
 `-Dtestsmartcontext.missingSmartDirtiesContextListenerPolicy=FAIL` (default is `WARN`).
 
+Limitations of this check:
+* A run with a single test class is usually not checked, because there is nothing to reorder. With Maven Surefire
+  `reuseForks=false` this applies to each fork.
+* `FAIL` is not reliable with JUnit Jupiter before 5.13, which only logs exceptions of the class orderer. There the run
+  fails only if at least one executed class has the listener.
+
 ### How it works
 
 <details>

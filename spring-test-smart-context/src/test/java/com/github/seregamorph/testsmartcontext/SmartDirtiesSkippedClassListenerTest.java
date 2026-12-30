@@ -66,7 +66,8 @@ class SmartDirtiesSkippedClassListenerTest {
     @Test
     public void skippedLastClassClosesContextWithoutItsSpringCallbacks() {
         run(1, 1, BRunning.class, ZDisabled.class);
-        assertEquals(1, CountingListener.instanceCount, "Only the executed class needs test execution listeners");
+        assertEquals(2 + 1, CountingListener.instanceCount,
+            "One per class on discovery (missing listener check), then only the executed class needs listeners");
         assertClosedOnce();
     }
 
@@ -74,7 +75,7 @@ class SmartDirtiesSkippedClassListenerTest {
     public void allSkippedClassesDoNotLoadAContext() {
         run(0, 2, ADisabled.class, ZDisabled.class);
         assertTrue(createdMarkers.isEmpty());
-        assertEquals(0, CountingListener.instanceCount);
+        assertEquals(2, CountingListener.instanceCount, "Only one per class on discovery (missing listener check)");
     }
 
     @Test

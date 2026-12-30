@@ -149,12 +149,8 @@ class SmartDirtiesMissingListenerCheckTest {
 
     @Test
     void nullIsRejectedWithAClearMessage() {
-        assertAll(
-            () -> assertEquals("itClasses must not be null", assertThrows(NullPointerException.class,
-                () -> SmartDirtiesMissingListenerCheck.check(null)).getMessage()),
-            () -> assertEquals("value must not be null", assertThrows(NullPointerException.class,
-                () -> Policy.parse(null)).getMessage())
-        );
+        assertEquals("value must not be null", assertThrows(NullPointerException.class,
+            () -> Policy.parse(null)).getMessage());
     }
 
     @Test

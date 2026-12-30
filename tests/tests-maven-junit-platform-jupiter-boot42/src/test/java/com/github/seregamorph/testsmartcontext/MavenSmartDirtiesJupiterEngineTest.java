@@ -13,6 +13,8 @@ import com.github.seregamorph.testsmartcontext.demo.Integration2SpringJUnitConfi
 import com.github.seregamorph.testsmartcontext.demo.Integration2Test;
 import com.github.seregamorph.testsmartcontext.demo.NoBaseClass1IntegrationTest;
 import com.github.seregamorph.testsmartcontext.demo.NoBaseClass2IntegrationTest;
+import com.github.seregamorph.testsmartcontext.demo.PerClass1IntegrationTest;
+import com.github.seregamorph.testsmartcontext.demo.PerClass2IntegrationTest;
 import com.github.seregamorph.testsmartcontext.demo.SampleDirtiesContextAfterClassTest;
 import com.github.seregamorph.testsmartcontext.demo.SampleDirtiesContextBeforeClassTest;
 import com.github.seregamorph.testsmartcontext.demo.SampleIntegrationTest;
@@ -55,11 +57,11 @@ public class MavenSmartDirtiesJupiterEngineTest {
                 .build())
             .containerEvents();
 
-        // 16 = 10 ITs + 3 Nested + 2 UTs + 1 suite
+        // 20 = 13 ITs + 4 Nested + 2 UTs + 1 suite
         events.assertStatistics(stats -> stats
-            .started(17)
-            .succeeded(17)
-            .finished(17)
+            .started(20)
+            .succeeded(20)
+            .finished(20)
             .aborted(0)
             .failed(0));
 
@@ -73,6 +75,9 @@ public class MavenSmartDirtiesJupiterEngineTest {
             Integration1Test.class,
             Integration2SpringJUnitConfigTest.class,
             Integration2Test.class,
+            PerClass1IntegrationTest.class,
+            PerClass2IntegrationTest.class,
+            PerClass1IntegrationTest.NestedPerClassTest.class,
             SampleIntegrationTest.class,
             WebIntegrationTest.class
         ), new ArrayList<>(TestSmartDirtiesTestsHolder.getIntegrationTestClasses(ENGINE)));
@@ -89,6 +94,9 @@ public class MavenSmartDirtiesJupiterEngineTest {
         assertTrue(SmartDirtiesTestKitSupport.isFirstClassPerConfig(Integration2SpringJUnitConfigTest.class));
         assertFalse(SmartDirtiesTestKitSupport.isFirstClassPerConfig(Integration2Test.class));
         assertFalse(SmartDirtiesTestKitSupport.isFirstClassPerConfig(Integration2Test.NestedTest.class));
+        assertTrue(SmartDirtiesTestKitSupport.isFirstClassPerConfig(PerClass1IntegrationTest.class));
+        assertTrue(SmartDirtiesTestKitSupport.isFirstClassPerConfig(PerClass1IntegrationTest.NestedPerClassTest.class));
+        assertFalse(SmartDirtiesTestKitSupport.isFirstClassPerConfig(PerClass2IntegrationTest.class));
         assertTrue(SmartDirtiesTestKitSupport.isFirstClassPerConfig(SampleIntegrationTest.class));
         assertTrue(SmartDirtiesTestKitSupport.isFirstClassPerConfig(WebIntegrationTest.class));
 
@@ -104,6 +112,9 @@ public class MavenSmartDirtiesJupiterEngineTest {
         assertFalse(SmartDirtiesTestKitSupport.isLastClassPerConfig(Integration2SpringJUnitConfigTest.class));
         assertFalse(SmartDirtiesTestKitSupport.isFirstClassPerConfig(Integration2Test.NestedTest.class));
         assertTrue(SmartDirtiesTestKitSupport.isLastClassPerConfig(Integration2Test.class));
+        assertFalse(SmartDirtiesTestKitSupport.isLastClassPerConfig(PerClass1IntegrationTest.class));
+        assertTrue(SmartDirtiesTestKitSupport.isLastClassPerConfig(PerClass1IntegrationTest.NestedPerClassTest.class));
+        assertTrue(SmartDirtiesTestKitSupport.isLastClassPerConfig(PerClass2IntegrationTest.class));
         assertTrue(SmartDirtiesTestKitSupport.isLastClassPerConfig(SampleIntegrationTest.class));
         assertTrue(SmartDirtiesTestKitSupport.isLastClassPerConfig(WebIntegrationTest.class));
 
@@ -137,6 +148,21 @@ public class MavenSmartDirtiesJupiterEngineTest {
         TestEventTracker.assertConsumedEvent("Running Integration2Test.test");
         TestEventTracker.assertConsumedEvent("Running NestedTest.test");
         TestEventTracker.assertConsumedEvent("Auto-destroying context for com.github.seregamorph.testsmartcontext.demo.Integration2Test");
+        TestEventTracker.assertConsumedEvent("Creating context for com.github.seregamorph.testsmartcontext.demo.PerClass1IntegrationTest");
+        TestEventTracker.assertConsumedEvent("Created context for com.github.seregamorph.testsmartcontext.demo.PerClass1IntegrationTest");
+        TestEventTracker.assertConsumedEvent("BeforeAll PerClass1IntegrationTest default");
+        TestEventTracker.assertConsumedEvent("Running PerClass1IntegrationTest.test");
+        TestEventTracker.assertConsumedEvent("Creating context for com.github.seregamorph.testsmartcontext.demo.PerClass1IntegrationTest$NestedPerClassTest");
+        TestEventTracker.assertConsumedEvent("Created context for com.github.seregamorph.testsmartcontext.demo.PerClass1IntegrationTest$NestedPerClassTest");
+        TestEventTracker.assertConsumedEvent("BeforeAll NestedPerClassTest nested");
+        TestEventTracker.assertConsumedEvent("Running NestedPerClassTest.nested");
+        TestEventTracker.assertConsumedEvent("AfterAll NestedPerClassTest nested");
+        TestEventTracker.assertConsumedEvent("Auto-destroying context for com.github.seregamorph.testsmartcontext.demo.PerClass1IntegrationTest$NestedPerClassTest");
+        TestEventTracker.assertConsumedEvent("AfterAll PerClass1IntegrationTest default");
+        TestEventTracker.assertConsumedEvent("BeforeAll PerClass2IntegrationTest default");
+        TestEventTracker.assertConsumedEvent("Running PerClass2IntegrationTest.test");
+        TestEventTracker.assertConsumedEvent("AfterAll PerClass2IntegrationTest default");
+        TestEventTracker.assertConsumedEvent("Auto-destroying context for com.github.seregamorph.testsmartcontext.demo.PerClass2IntegrationTest");
         TestEventTracker.assertConsumedEvent("Creating context for com.github.seregamorph.testsmartcontext.demo.SampleIntegrationTest");
         TestEventTracker.assertConsumedEvent("Created context for com.github.seregamorph.testsmartcontext.demo.SampleIntegrationTest");
         TestEventTracker.assertConsumedEvent("Auto-destroying context for com.github.seregamorph.testsmartcontext.demo.SampleIntegrationTest");

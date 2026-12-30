@@ -9,6 +9,8 @@ import com.github.seregamorph.testsmartcontext.demo.Integration2SpringJUnitConfi
 import com.github.seregamorph.testsmartcontext.demo.Integration2Test;
 import com.github.seregamorph.testsmartcontext.demo.NoBaseClass1IntegrationTest;
 import com.github.seregamorph.testsmartcontext.demo.NoBaseClass2IntegrationTest;
+import com.github.seregamorph.testsmartcontext.demo.PerClass1IntegrationTest;
+import com.github.seregamorph.testsmartcontext.demo.PerClass2IntegrationTest;
 import com.github.seregamorph.testsmartcontext.demo.SampleDirtiesContextAfterClassTest;
 import com.github.seregamorph.testsmartcontext.demo.SampleDirtiesContextBeforeClassTest;
 import com.github.seregamorph.testsmartcontext.demo.SampleIntegrationTest;
@@ -40,6 +42,8 @@ class SurefireExecutionOrderIT {
             Integration1Test.class,
             Integration2SpringJUnitConfigTest.class,
             Integration2Test.class,
+            PerClass1IntegrationTest.class,
+            PerClass2IntegrationTest.class,
             SampleIntegrationTest.class,
             WebIntegrationTest.class
         ).stream().map(Class::getName).collect(Collectors.toList());

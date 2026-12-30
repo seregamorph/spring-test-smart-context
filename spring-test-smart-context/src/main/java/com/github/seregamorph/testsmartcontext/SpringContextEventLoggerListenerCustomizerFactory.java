@@ -27,7 +27,9 @@ public class SpringContextEventLoggerListenerCustomizerFactory implements Contex
 
         @Override
         public void customizeContext(ConfigurableApplicationContext context, MergedContextConfiguration mergedConfig) {
-            context.addApplicationListener(getSpringContextEventLoggerListener());
+            SpringContextEventLoggerListener listener = createListener(mergedConfig.getTestClass());
+            listener.setOwnContext(context);
+            context.addApplicationListener(listener);
         }
 
         @Override
@@ -40,6 +42,22 @@ public class SpringContextEventLoggerListenerCustomizerFactory implements Contex
         @Override
         public int hashCode() {
             return 0;
+        }
+    }
+
+    // With @TestInstance(PER_CLASS) the context is loaded before beforeTestClass, so the current test class is either
+    // not defined yet or refers to the enclosing class
+    private static SpringContextEventLoggerListener createListener(Class<?> testClass) {
+        // With @ContextHierarchy the testClass is the one which declares it, it can be a base class of the current one
+        Class<?> currentTestClass = CurrentTestContext.getCurrentTestClass();
+        if (currentTestClass != null && testClass.isAssignableFrom(currentTestClass)) {
+            return getSpringContextEventLoggerListener();
+        }
+        CurrentTestContext.pushCurrentTestClass(testClass);
+        try {
+            return getSpringContextEventLoggerListener();
+        } finally {
+            CurrentTestContext.popCurrentTestClass();
         }
     }
 

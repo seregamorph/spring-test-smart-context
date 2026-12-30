@@ -4,10 +4,12 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ApplicationContextEvent;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.lang.Nullable;
 
 /**
  * Helper bean that logs spring bootstrap and shutdown events.
@@ -21,27 +23,52 @@ public class SpringContextEventLoggerListener implements ApplicationListener<App
 
     private final long createdNanos = System.nanoTime();
 
+    // the test class which triggered the context creation, reset after the context is refreshed
+    @Nullable
+    private Class<?> creationTestClass = CurrentTestContext.getCurrentTestClass();
+
+    // child contexts publish their events to the listeners of the parent as well
+    @Nullable
+    private ApplicationContext ownContext;
+
     public SpringContextEventLoggerListener() {
         onCreated();
     }
 
     protected void onCreated() {
         String currentTestClassName = CurrentTestContext.getCurrentTestClassName();
-        if (currentTestClassName == null) {
-            logger.warn("Could not resolve current class name, ensure that SmartDirtiesContextTestExecutionListener " +
-                "is registered for test class. Hint:\n" +
-                "Maybe you should set @TestExecutionListeners.mergeMode to MERGE_WITH_DEFAULTS for your test class.");
-        } else {
-            logger.info("Creating context for {}", currentTestClassName);
-        }
+        // See SpringContextEventLoggerListenerCustomizerFactory, the currentTestClassName should not be null
+        logger.info("Creating context for {}", currentTestClassName);
+    }
+
+    void setOwnContext(ApplicationContext ownContext) {
+        this.ownContext = ownContext;
     }
 
     @Override
     public void onApplicationEvent(ApplicationContextEvent event) {
         if (event instanceof ContextRefreshedEvent) {
-            onContextRefreshedEvent((ContextRefreshedEvent) event);
+            onCreationRefreshedEvent((ContextRefreshedEvent) event);
         } else if (event instanceof ContextClosedEvent) {
             onContextClosedEvent((ContextClosedEvent) event);
+        }
+    }
+
+    private void onCreationRefreshedEvent(ContextRefreshedEvent event) {
+        // a child context started by a lifecycle bean is refreshed earlier than the context of this listener
+        Class<?> testClass = creationTestClass;
+        if (event.getApplicationContext() == ownContext) {
+            creationTestClass = null;
+        }
+        if (testClass == null) {
+            onContextRefreshedEvent(event);
+            return;
+        }
+        CurrentTestContext.pushCurrentTestClass(testClass);
+        try {
+            onContextRefreshedEvent(event);
+        } finally {
+            CurrentTestContext.popCurrentTestClass();
         }
     }
 

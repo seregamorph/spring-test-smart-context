@@ -21,11 +21,11 @@
   `-P include-gradle-build` and resolves the SNAPSHOT from `mavenLocal`.
 
 ## Build, Test, and Development Commands
-- `./mvnw clean install`: full build, matching CI. CI runs it on JDK 17 and 21.
+- `./mvnw clean install`: full build, matching CI. CI runs it on JDK 17 and 25.
 - `./mvnw clean install -P include-gradle-build`: also builds the Gradle demo module.
 - `./mvnw -pl spring-test-smart-context test -Dtest=SmartDirtiesSkippedClassListenerTest`: runs a single unit test.
 - `./mvnw -pl tests/tests-maven-junit-platform-jupiter-boot35 -am verify`: runs a single demo module.
-- **Build JDK**: the enforcer plugin requires JDK `[17,22)`.
+- **Build JDK**: use JDK 17 or newer.
 - **Docker**: several `tests/*` modules use Testcontainers, so Docker must be running.
 - **Test-result caching**: `.mvn/extensions.xml` enables `surefire-cached-extension` (configured in
   `.mvn/surefire-cached.json`), so unchanged modules can skip their tests. To run the build without the cache, add

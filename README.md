@@ -90,6 +90,17 @@ to use smart auto-close context implemented by this library instead. Keep the an
 
 Also it's recommended to configure `"INFO"` level for `com.github.seregamorph.testsmartcontext` logger.
 
+Integration test classes without `SmartDirtiesContextTestExecutionListener` are logged as a warning, because their
+contexts are not closed early. It usually happens when `@TestExecutionListeners` replaces the default listeners. To fail
+the test run instead, set the system property
+`-Dtestsmartcontext.missingSmartDirtiesContextListenerPolicy=FAIL` (default is `WARN`).
+
+Limitations of this check:
+* A run with a single test class is usually not checked, because there is nothing to reorder. With Maven Surefire
+  `reuseForks=false` this applies to each fork.
+* `FAIL` is not reliable with JUnit Jupiter before 5.13, which only logs exceptions of the class orderer. There the run
+  fails only if at least one executed class has the listener.
+
 ### How it works
 
 <details>

@@ -25,6 +25,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.BootstrapUtilsHelper;
 import org.springframework.test.context.MergedContextConfiguration;
 import org.springframework.test.context.TestContextAnnotationUtils;
+import org.springframework.test.context.TestContextBootstrapper;
 
 /**
  * The logic of this class can be customized via
@@ -113,6 +114,7 @@ public class SmartDirtiesTestsSorter {
         // enclosing classes without own Spring context, which declare nested Spring integration test classes
         Set<Class<?>> containerClasses = new LinkedHashSet<>();
         AtomicInteger orderCounter = new AtomicInteger();
+        List<Class<?>> itClassesMissingListener = new ArrayList<>();
         for (Class<?> itClass : itClasses) {
             boolean isContainer = !integrationTestFilter.isSpringTestClass(itClass);
             MergedContextConfiguration mergedContextConfiguration = null;
@@ -120,8 +122,12 @@ public class SmartDirtiesTestsSorter {
                 containerClasses.add(itClass);
             } else {
                 try {
-                    mergedContextConfiguration = BootstrapUtilsHelper.resolveTestContextBootstrapper(itClass)
-                        .buildMergedContextConfiguration();
+                    TestContextBootstrapper testContextBootstrapper =
+                        BootstrapUtilsHelper.resolveTestContextBootstrapper(itClass);
+                    mergedContextConfiguration = testContextBootstrapper.buildMergedContextConfiguration();
+                    if (!regroup && isMissingListener(testContextBootstrapper)) {
+                        itClassesMissingListener.add(itClass);
+                    }
                 } catch (RuntimeException e) {
                     // Don't fail the discovery of the whole suite. The class may be disabled by a condition
                     // evaluated only at execution (e.g. @Testcontainers(disabledWithoutDocker = true) while
@@ -148,8 +154,14 @@ public class SmartDirtiesTestsSorter {
                 }
                 MergedContextConfiguration nestedMergedContextConfiguration;
                 try {
-                    nestedMergedContextConfiguration = BootstrapUtilsHelper.resolveTestContextBootstrapper(nestedClass)
-                        .buildMergedContextConfiguration();
+                    TestContextBootstrapper nestedTestContextBootstrapper =
+                        BootstrapUtilsHelper.resolveTestContextBootstrapper(nestedClass);
+                    nestedMergedContextConfiguration = nestedTestContextBootstrapper.buildMergedContextConfiguration();
+                    // a nested class sharing the context of the enclosing class doesn't have to report its completion
+                    if (!regroup && !nestedMergedContextConfiguration.equals(mergedContextConfiguration)
+                        && isMissingListener(nestedTestContextBootstrapper)) {
+                        itClassesMissingListener.add(nestedClass);
+                    }
                 } catch (RuntimeException e) {
                     logger.warn("Failed to build MergedContextConfiguration for {}", nestedClass, e);
                     continue;
@@ -181,6 +193,9 @@ public class SmartDirtiesTestsSorter {
                 .collect(Collectors.toList());
             return new TestSortResult(integrationTestFilter, groups, registeredNonItClasses);
         }
+
+        // exactly the classes (including @Nested with own configuration) which must report their completion
+        SmartDirtiesMissingListenerCheck.ensureEmpty(itClassesMissingListener);
 
         testItems.sort(comparing(testItem -> {
             Class<?> testClass = testClassExtractor.getTestClass(testItem);
@@ -220,6 +235,11 @@ public class SmartDirtiesTestsSorter {
         }
 
         return new TestSortResult(integrationTestFilter, sortedConfigToTests, registeredNonItClasses);
+    }
+
+    private static boolean isMissingListener(TestContextBootstrapper testContextBootstrapper) {
+        return testContextBootstrapper.getTestExecutionListeners().stream()
+            .noneMatch(SmartDirtiesContextTestExecutionListener.class::isInstance);
     }
 
     /**
